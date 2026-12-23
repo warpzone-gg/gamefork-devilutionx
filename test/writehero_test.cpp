@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -432,7 +433,10 @@ TEST(Writehero, HeroItemsComeFromTheHerosOwnSave)
 		GTEST_SKIP() << "MPQ assets (spawn.mpq or DIABDAT.MPQ) not found - skipping test";
 	}
 
-	paths::SetPrefPath(paths::BasePath());
+	// Its own folder: ctest runs pfile_write_hero, which writes multi_0.sv too, at the same time.
+	const std::string dir = paths::BasePath() + "writehero-own-save/";
+	std::filesystem::create_directories(dir);
+	paths::SetPrefPath(dir);
 	gbVanilla = false;
 	gbIsHellfire = false;
 	gbIsSpawn = false;
@@ -473,8 +477,7 @@ TEST(Writehero, HeroItemsComeFromTheHerosOwnSave)
 	pfile_read_player_from_save(1, loaded);
 	EXPECT_TRUE(loaded.SpdList[0].isEmpty());
 
-	RemoveFile((paths::BasePath() + "multi_0.sv").c_str());
-	RemoveFile((paths::BasePath() + "multi_1.sv").c_str());
+	std::filesystem::remove_all(dir);
 }
 
 } // namespace

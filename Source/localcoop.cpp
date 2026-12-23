@@ -22,6 +22,7 @@
 #include "cursor.h"
 #include "diablo.h"
 #include "engine/assets.hpp"
+#include "engine/demomode.h"
 #include "engine/point.hpp"
 #include "engine/random.hpp"
 #include "engine/render/clx_render.hpp"
@@ -2984,7 +2985,8 @@ void JoinHandedOffSeats()
 
 bool BeginLeaveGame(bool quit, bool switchGame)
 {
-	if (LeavingNow || !wz::Linked() || MyPlayer == nullptr)
+	// A demo replays recorded input only: no question may wait for an answer it does not have.
+	if (LeavingNow || !wz::Linked() || MyPlayer == nullptr || demo::IsRunning() || demo::IsRecording())
 		return false;
 	pfile_write_hero(); // pad 1's hero and every guest's, registered with their accounts
 	OfferHeroUpload(-1, PrimaryAccount(), *MyPlayer);

@@ -30,8 +30,8 @@ jobs:
           curl -fsSL -o build/spawn.mpq https://github.com/diasurgical/devilutionx-assets/releases/download/v2/spawn.mpq
           cmake --build build -j "$(nproc)"
       - name: Test
-        # The local co-op cases share one save folder, so they run on their own.
+        # The local co-op and Warpzone cases share one save folder each, so they run one at a time.
         run: |
           cd build
-          xvfb-run -a ctest --output-on-failure -j "$(nproc)" -E 'LocalCoop'
-          xvfb-run -a ctest --output-on-failure -R 'LocalCoop'
+          xvfb-run -a ctest --output-on-failure -j "$(nproc)" -E 'LocalCoop|Warpzone'
+          xvfb-run -a ctest --output-on-failure -R 'LocalCoop|Warpzone'
