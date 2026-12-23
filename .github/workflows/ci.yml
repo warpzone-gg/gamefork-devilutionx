@@ -21,7 +21,7 @@ jobs:
       - name: Packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build g++-14 libgtest-dev libgmock-dev libsdl2-dev libsodium-dev libpng-dev libbz2-dev xvfb
+          sudo apt-get install -y cmake ninja-build g++-14 libgtest-dev libgmock-dev libsdl2-dev libsodium-dev libpng-dev libbz2-dev xvfb gdb
       - name: Build
         run: |
           wz=$(Packaging/warpzone/build-release.sh libwarpzone x86_64-linux-gnu)
@@ -34,4 +34,11 @@ jobs:
         run: |
           cd build
           xvfb-run -a ctest --output-on-failure -j "$(nproc)" -E 'LocalCoop|Warpzone'
-          xvfb-run -a ctest --output-on-failure -R 'LocalCoop|Warpzone'
+          xvfb-run -a ctest --output-on-failure -R 'LocalCoop|Warpzone' || {
+            # A backtrace of every failed case, for crashes that only happen here.
+            for t in $(cut -d: -f2 Testing/Temporary/LastTestsFailed.log); do
+              exe=localcoop_test; case "$t" in Warpzone*) exe=warpzone_test ;; esac
+              xvfb-run -a gdb -q -batch -ex run -ex bt --args "./$exe" --gtest_filter="$t" 2>&1 | tail -40
+            done
+            exit 1
+          }
