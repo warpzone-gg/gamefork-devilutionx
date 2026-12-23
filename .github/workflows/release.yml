@@ -53,7 +53,7 @@ jobs:
 
   macos:
     needs: version
-    runs-on: macos-15  # Apple Silicon; builds arm64 and x86_64 into one app
+    runs-on: macos-15-intel  # builds arm64 and x86_64 into one app
     steps:
       - uses: actions/checkout@v4
       - run: brew install ninja gettext
