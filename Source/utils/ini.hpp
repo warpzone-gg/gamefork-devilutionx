@@ -96,6 +96,12 @@ public:
 	void set(std::string_view section, std::string_view key, int value);
 	void set(std::string_view section, std::string_view key, float value);
 
+	[[nodiscard]] std::vector<std::string> getSections() const;
+	/** @brief Removes a whole section (no-op if absent). */
+	void removeSection(std::string_view section);
+	/** @brief Replaces a section with the one of another ini (removed if the other has none). */
+	void copySection(const Ini &from, std::string_view section);
+
 private:
 	struct ValuesData {
 		Values values;

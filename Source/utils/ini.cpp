@@ -412,6 +412,37 @@ void AppendKeyValue(std::string_view key, std::string_view value, std::string &o
 
 } // namespace
 
+std::vector<std::string> Ini::getSections() const
+{
+	std::vector<std::string> result;
+	result.reserve(data_.sections.size());
+	for (const auto &[name, data] : data_.sections)
+		result.push_back(name);
+	return result;
+}
+
+void Ini::removeSection(std::string_view section)
+{
+	const auto it = data_.sections.find(section);
+	if (it == data_.sections.end()) return;
+	data_.sections.erase(it);
+	changed_ = true;
+}
+
+void Ini::copySection(const Ini &from, std::string_view section)
+{
+	removeSection(section);
+	const auto src = from.data_.sections.find(section);
+	if (src == from.data_.sections.end()) return;
+	uint32_t index = 0;
+	for (const auto &[name, data] : data_.sections)
+		index = std::max(index, data.index + 1);
+	SectionData copy = src->second;
+	copy.index = index;
+	data_.sections.emplace(src->first, std::move(copy));
+	changed_ = true;
+}
+
 std::string Ini::serialize() const
 {
 	std::string result;

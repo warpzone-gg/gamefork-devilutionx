@@ -215,6 +215,7 @@ void GameController::Remove(SDL_JoystickID instanceId)
 	Log("Removing game controller with instance id {}", instanceId);
 	for (std::size_t i = 0; i < controllers_.size(); ++i) {
 		const GameController &controller = controllers_[i];
+		// A disconnected device still owns the reference acquired by Add().
 		if (controller.instance_id_ != instanceId)
 			continue;
 #ifdef USE_SDL3

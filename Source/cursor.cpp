@@ -36,6 +36,7 @@
 #include "inv.h"
 #include "items.h"
 #include "levels/trigs.h"
+#include "localcoop.hpp"
 #include "missiles.h"
 #include "options.h"
 #include "qol/itemlabels.h"
@@ -460,6 +461,11 @@ void InitCursor()
 	ClearCursor();
 }
 
+bool IsCursorLoaded()
+{
+	return static_cast<bool>(pCursCels);
+}
+
 void FreeCursor()
 {
 	pCursCels = std::nullopt;
@@ -746,6 +752,13 @@ void AlterMousePositionViaPlayer(Point &screenPosition, const Player &myPlayer)
 	CalcTileOffset(&xo, &yo);
 	screenPosition.x += xo;
 	screenPosition.y += yo;
+
+	if (IsSharedCameraActive()) {
+		const Displacement offset = SharedCameraOffset();
+		screenPosition.x -= offset.deltaX;
+		screenPosition.y -= offset.deltaY;
+		return;
+	}
 
 	// Adjust for player walking
 	if (myPlayer.isWalking()) {

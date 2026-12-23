@@ -1,0 +1,37 @@
+# Builds Diablo Splitscreen on Linux with the tests and runs them (with the shareware
+# spawn.mpq that upstream DevilutionX's own tests use), for every push and pull request.
+name: CI
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['*.md', 'docs/**']
+  pull_request:
+    paths-ignore: ['*.md', 'docs/**']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++-14 libgtest-dev libgmock-dev libsdl2-dev libsodium-dev libpng-dev libbz2-dev xvfb
+      - name: Build
+        run: |
+          wz=$(Packaging/warpzone/build-release.sh libwarpzone x86_64-linux-gnu)
+          CC=gcc-14 CXX=g++-14 cmake -S. -Bbuild -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DDISCORD_INTEGRATION=OFF \
+            -DDEVILUTIONX_SYSTEM_BENCHMARK=OFF "-DDEVILUTIONX_WARPZONE_DIR=$wz"
+          curl -fsSL -o build/spawn.mpq https://github.com/diasurgical/devilutionx-assets/releases/download/v2/spawn.mpq
+          cmake --build build -j "$(nproc)"
+      - name: Test
+        # The local co-op cases share one save folder, so they run on their own.
+        run: |
+          cd build
+          xvfb-run -a ctest --output-on-failure -j "$(nproc)" -E 'LocalCoop'
+          xvfb-run -a ctest --output-on-failure -R 'LocalCoop'

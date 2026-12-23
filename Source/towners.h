@@ -153,6 +153,21 @@ void FreeTownerGFX();
 void ProcessTowners();
 void TalkToTowner(Player &player, int t);
 
+struct TownerTalkResult {
+	/** @brief What the towner said (a quest text, or the greeting before the store). */
+	_speech_id speech = TEXT_NONE;
+	/** @brief The towner would now open their store (menu, gossip) for the player. */
+	bool opensStore = false;
+};
+
+/**
+ * @brief Talks to a towner the way TalkToTowner does, for a player whose dialogue is
+ * shown elsewhere (a local co-op guest's own panel): quests advance and items change
+ * hands as usual, but no quest text or store opens for MyPlayer, and the towner MyPlayer
+ * talks to stays. Distance and held items are the caller's to check.
+ */
+TownerTalkResult TalkToTownerFor(Player &player, Towner &towner);
+
 void UpdateGirlAnimAfterQuestComplete();
 void UpdateCowFarmerAnimAfterQuestComplete();
 

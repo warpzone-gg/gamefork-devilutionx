@@ -28,6 +28,11 @@ void InitQuestText();
  * @brief Start the given naration
  * @param m Index of narration from the Texts table
  */
+struct Player;
+
+/** @brief The sound of a speech; the hero's own lines are spoken in the player's class's voice. */
+SfxID SpeechSfx(_speech_id m, const Player &player);
+
 void InitQTextMsg(_speech_id m);
 
 /**

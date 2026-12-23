@@ -27,6 +27,7 @@
 #include "engine/render/primitive_render.hpp"
 #include "game_mode.hpp"
 #include "loadsave.h"
+#include "localcoop.hpp"
 #include "menu.h"
 #include "mods/mod_identity.h"
 #include "mpq/mpq_common.hpp"
@@ -80,7 +81,7 @@ std::string_view GetSaveExtension()
 std::string GetSavePath(uint32_t saveNum, std::string_view savePrefix = {})
 {
 	const std::string_view ext = GetSaveExtension();
-	return StrCat(paths::PrefPath(), savePrefix,
+	return StrCat(paths::SavePath(), savePrefix,
 	    gbIsSpawn
 	        ? (gbIsMultiplayer ? "share_" : "spawn_")
 	        : (gbIsMultiplayer ? "multi_" : "single_"),
@@ -96,7 +97,7 @@ std::string GetSavePath(uint32_t saveNum, std::string_view savePrefix = {})
 std::string GetStashSavePath()
 {
 	const std::string_view ext = GetSaveExtension();
-	return StrCat(paths::PrefPath(),
+	return StrCat(paths::SavePath(),
 	    gbIsSpawn ? "stash_spawn" : "stash",
 #ifdef UNPACKED_SAVES
 	    "_", ext, DIRECTORY_SEPARATOR_STR
@@ -642,10 +643,32 @@ const char *pfile_get_password()
 	return gbIsMultiplayer ? PASSWORD_MULTI : PASSWORD_SINGLE;
 }
 
+std::string pfile_save_path(uint32_t saveNum)
+{
+	return GetSavePath(saveNum);
+}
+
+void pfile_write_player(uint32_t saveNum, Player &player)
+{
+	if (saveNum >= MAX_CHARACTERS || saveNum == gSaveNumber)
+		return;
+	SaveWriter saveWriter = GetSaveWriter(saveNum, /*carryForward=*/false);
+	PlayerPack pkplr;
+	PackPlayer(pkplr, player);
+	EncodeHero(saveWriter, &pkplr);
+	if (!gbVanilla) {
+		SaveHotkeys(saveWriter, player);
+		SaveHeroItems(saveWriter, player);
+	}
+	CopyUtf8(hero_names[saveNum], player._pName, sizeof(hero_names[saveNum]));
+}
+
 void pfile_write_hero(bool writeGameData)
 {
 	SaveWriter saveWriter = GetSaveWriter(gSaveNumber, /*carryForward=*/writeGameData);
 	pfile_write_hero(saveWriter, writeGameData);
+	// Local co-op guests are saved alongside pad 1's hero, at the same moments.
+	SaveLocalGuests();
 
 #ifdef __EMSCRIPTEN__
 	// Persist saves to IndexedDB for browser storage
@@ -721,7 +744,7 @@ bool pfile_ui_set_hero_infos(bool (*uiAddHeroInfo)(_uiheroinfo *))
 				Player &player = Players[0];
 
 				UnPackPlayer(pkplr, player);
-				LoadHeroItems(player);
+				LoadHeroItems(player, i);
 				RemoveAllInvalidItems(player);
 				CalcPlrInv(player, false);
 
@@ -731,6 +754,20 @@ bool pfile_ui_set_hero_infos(bool (*uiAddHeroInfo)(_uiheroinfo *))
 		}
 	}
 
+	return true;
+}
+
+bool pfile_read_hero_summary(uint32_t saveNum, char (&name)[PlayerNameLength], HeroClass &heroClass, uint8_t &level)
+{
+	std::optional<SaveReader> archive = OpenSaveArchive(saveNum);
+	if (!archive)
+		return false;
+	PlayerPack pkplr;
+	if (!ReadHero(*archive, &pkplr) || pkplr.pClass >= GetNumPlayerClasses())
+		return false;
+	CopyUtf8(name, std::string_view(pkplr.pName, PlayerNameLength), PlayerNameLength);
+	heroClass = static_cast<HeroClass>(pkplr.pClass);
+	level = pkplr.pLevel;
 	return true;
 }
 
@@ -808,7 +845,7 @@ void pfile_read_player_from_save(uint32_t saveNum, Player &player)
 	}
 
 	UnPackPlayer(pkplr, player);
-	LoadHeroItems(player);
+	LoadHeroItems(player, saveNum);
 	RemoveAllInvalidItems(player);
 	CalcPlrInv(player, false);
 }

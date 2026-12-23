@@ -6,21 +6,30 @@ if (buildAsApplication) {
 	apply plugin: 'com.android.library'
 }
 
+// Diablo Splitscreen: Packaging/warpzone/build-release.sh passes the fork version, the
+// libwarpzone package and the optional fault report endpoint as properties.
+def wzVersion = project.findProperty('wzVersion') ?: '0.0.0'
+def wzCode = wzVersion.tokenize('.').collect { it.toInteger() }
+def wzArgs = ["-DDIABLO_SPLITSCREEN_VERSION=${wzVersion}".toString(), "-DDEVILUTIONX_FAULT_REPORTS=ON"]
+if (project.hasProperty('wzLibDir')) wzArgs += "-DDEVILUTIONX_WARPZONE_DIR=${project.property('wzLibDir')}".toString()
+if (project.hasProperty('wzReportUrl')) wzArgs += "-DDIABLO_SPLITSCREEN_REPORT_URL=${project.property('wzReportUrl')}".toString()
+def wzAbis = (project.findProperty('wzAbis') ?: 'arm64-v8a').tokenize(',')
+
 android {
 	ndkVersion '29.0.14206865'
 	compileSdk 35
 	defaultConfig {
 		if (buildAsApplication) {
-			applicationId "org.diasurgical.devilutionx"
+			applicationId "gg.warpzone.diablosplitscreen"
 		}
 		minSdkVersion 21
 		targetSdkVersion 35
-		versionCode 29
-		versionName project.file('../../VERSION').text.trim()
+		versionCode wzCode[0] * 10000 + wzCode[1] * 100 + wzCode[2]
+		versionName wzVersion
 		externalNativeBuild {
 			cmake {
-				arguments "-DANDROID_STL=c++_static"
-				abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
+				arguments(["-DANDROID_STL=c++_static"] + wzArgs as String[])
+				abiFilters(wzAbis as String[])
 			}
 		}
 	}

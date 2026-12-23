@@ -12,6 +12,7 @@ set(libdevilutionx_SRCS
   diablo.cpp
   diablo_msg.cpp
   doom.cpp
+  fault_report.cpp
   gamemenu.cpp
   gmenu.cpp
   help.cpp
@@ -19,6 +20,12 @@ set(libdevilutionx_SRCS
   interfac.cpp
   inv.cpp
   loadsave.cpp
+  localcoop.cpp
+  warpmenu.cpp
+  warpzone/wzbase.cpp
+  warpzone/wzjson.cpp
+  warpzone/wzui.cpp
+  whatsnew/whatsnew.cpp
   menu.cpp
   minitext.cpp
   missiles.cpp
@@ -1173,6 +1180,46 @@ file(GENERATE OUTPUT ${CONFIG_PATH} CONTENT
 #define PROJECT_VERSION_MINOR ${PROJECT_VERSION_MINOR}
 #define PROJECT_VERSION_PATCH ${PROJECT_VERSION_PATCH}
 ")
+
+option(DEVILUTIONX_FAULT_REPORTS "Send anonymous fault reports (release builds of this fork)" OFF)
+set(DIABLO_SPLITSCREEN_VERSION "dev" CACHE STRING "Fork version reported by fault reports")
+set(DIABLO_SPLITSCREEN_REPORT_URL "" CACHE STRING "Fault report endpoint (empty = no reports)")
+if(DEVILUTIONX_FAULT_REPORTS)
+  target_compile_definitions(libdevilutionx PRIVATE DEVILUTIONX_FAULT_REPORTS DIABLO_SPLITSCREEN_VERSION="${DIABLO_SPLITSCREEN_VERSION}" DIABLO_SPLITSCREEN_REPORT_URL="${DIABLO_SPLITSCREEN_REPORT_URL}")
+endif()
+
+# What's new: the player-facing CHANGELOG.md is compiled in and shown once per
+# installed fork version (whatsnew/whatsnew.cpp).
+file(READ "${PROJECT_SOURCE_DIR}/CHANGELOG.md" DIABLO_SPLITSCREEN_CHANGELOG)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/CHANGELOG.md")
+configure_file(whatsnew/changelog_text.cpp.in "${CMAKE_CURRENT_BINARY_DIR}/whatsnew_changelog_text.cpp" @ONLY)
+add_devilutionx_object_library(libdevilutionx_whatsnew
+  whatsnew/changelog.cpp
+  "${CMAKE_CURRENT_BINARY_DIR}/whatsnew_changelog_text.cpp"
+)
+target_include_directories(libdevilutionx_whatsnew PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_dependencies(libdevilutionx PUBLIC libdevilutionx_whatsnew)
+
+# Warpzone baseline: libwarpzone (a prebuilt static library for this target,
+# built for the private server) gives accounts per seat, sync, warp mode,
+# glyphs and the launcher's common settings. Off: the same game without them.
+set(DEVILUTIONX_WARPZONE_DIR "" CACHE PATH "libwarpzone package (lib/libwarpzone.a, include/warpzone.h); empty = build without Warpzone")
+if(DEVILUTIONX_WARPZONE_DIR)
+  add_library(warpzone_c STATIC IMPORTED)
+  set_target_properties(warpzone_c PROPERTIES
+    IMPORTED_LOCATION "${DEVILUTIONX_WARPZONE_DIR}/lib/libwarpzone.a"
+    INTERFACE_INCLUDE_DIRECTORIES "${DEVILUTIONX_WARPZONE_DIR}/include")
+  target_compile_definitions(libdevilutionx PUBLIC DEVILUTIONX_WARPZONE)
+  if(ANDROID)
+    target_link_libraries(libdevilutionx PUBLIC warpzone_c log dl m)
+  elseif(WIN32)
+    target_link_libraries(libdevilutionx PUBLIC warpzone_c kernel32 advapi32 ntdll userenv ws2_32 bcrypt dbghelp synchronization)
+  elseif(APPLE)
+    target_link_libraries(libdevilutionx PUBLIC warpzone_c "-framework CoreFoundation" iconv m)
+  else()
+    target_link_libraries(libdevilutionx PUBLIC warpzone_c pthread dl m rt util)
+  endif()
+endif()
 
 if(DISCORD_INTEGRATION)
   target_compile_definitions(libdevilutionx PRIVATE DISCORD)

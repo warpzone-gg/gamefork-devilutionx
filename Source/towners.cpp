@@ -34,6 +34,30 @@ int CowClicks;
 /** Specifies the active sound effect ID for interacting with cows. */
 SfxID CowPlaying = SfxID::None;
 
+/**
+ * @brief Where a talk function's speech and store go: shown for MyPlayer as usual, or,
+ * while a local co-op guest talks (TalkToTownerFor), recorded for the guest's own panel.
+ */
+TownerTalkResult *TalkCapture = nullptr;
+
+void Speak(_speech_id message)
+{
+	if (TalkCapture != nullptr) {
+		TalkCapture->speech = message;
+		return;
+	}
+	InitQTextMsg(message);
+}
+
+void OpenStore(TalkID store)
+{
+	if (TalkCapture != nullptr) {
+		TalkCapture->opensStore = true;
+		return;
+	}
+	StartStore(store);
+}
+
 /** Towner entries for the currently loaded town (kept alive for string_view/span users). */
 std::vector<TownerDataEntry> ActiveTownerEntries;
 
@@ -213,13 +237,13 @@ void TownerTalk(_speech_id message)
 {
 	CowClicks = 0;
 	CowMsg = 0;
-	InitQTextMsg(message);
+	Speak(message);
 }
 
 void TalkToBarOwner(Player &player, Towner &barOwner)
 {
 	if (!player._pLvlVisited[0]) {
-		InitQTextMsg(TEXT_INTRO);
+		Speak(TEXT_INTRO);
 		return;
 	}
 
@@ -233,14 +257,14 @@ void TalkToBarOwner(Player &player, Towner &barOwner)
 					kingQuest._qactive = QUEST_ACTIVE;
 					kingQuest._qvar1 = 1;
 				}
-				InitQTextMsg(TEXT_KING2);
+				Speak(TEXT_KING2);
 				NetSendCmdQuest(true, kingQuest);
 				return;
 			}
 			if (kingQuest._qactive == QUEST_DONE && kingQuest._qvar2 == 1) {
 				kingQuest._qvar2 = 2;
 				kingQuest._qvar1 = 2;
-				InitQTextMsg(TEXT_KING4);
+				Speak(TEXT_KING4);
 				NetSendCmdQuest(true, kingQuest);
 				return;
 			}
@@ -258,7 +282,7 @@ void TalkToBarOwner(Player &player, Towner &barOwner)
 				}
 				bannerQuest._qlog = true;
 				NetSendCmdQuest(true, bannerQuest);
-				InitQTextMsg(TEXT_BANNER2);
+				Speak(TEXT_BANNER2);
 				return;
 			}
 
@@ -267,14 +291,14 @@ void TalkToBarOwner(Player &player, Towner &barOwner)
 				bannerQuest._qvar1 = 3;
 				NetSendCmdQuest(true, bannerQuest);
 				SpawnUnique(UITEM_HARCREST, barOwner.position + Direction::SouthWest, bannerQuest._qlevel);
-				InitQTextMsg(TEXT_BANNER3);
+				Speak(TEXT_BANNER3);
 				return;
 			}
 		}
 	}
 
 	TownerTalk(TEXT_OGDEN1);
-	StartStore(TalkID::Tavern);
+	OpenStore(TalkID::Tavern);
 }
 
 void TalkToDeadguy(Player &player, Towner & /*deadguy*/)
@@ -292,7 +316,7 @@ void TalkToDeadguy(Player &player, Towner & /*deadguy*/)
 	quest._qlog = true;
 	quest._qmsg = TEXT_BUTCH9;
 	quest._qvar1 = 1;
-	InitQTextMsg(TEXT_BUTCH9);
+	Speak(TEXT_BUTCH9);
 	NetSendCmdQuest(true, quest);
 }
 
@@ -307,7 +331,7 @@ void TalkToBlackSmith(Player &player, Towner &blackSmith)
 					Quests[Q_ROCK]._qactive = QUEST_ACTIVE;
 				}
 				NetSendCmdQuest(true, Quests[Q_ROCK]);
-				InitQTextMsg(TEXT_INFRA5);
+				Speak(TEXT_INFRA5);
 				return;
 			}
 
@@ -315,7 +339,7 @@ void TalkToBlackSmith(Player &player, Towner &blackSmith)
 				Quests[Q_ROCK]._qactive = QUEST_DONE;
 				NetSendCmdQuest(true, Quests[Q_ROCK]);
 				SpawnUnique(UITEM_INFRARING, blackSmith.position + Direction::SouthWest, Quests[Q_ROCK]._qlevel);
-				InitQTextMsg(TEXT_INFRA7);
+				Speak(TEXT_INFRA7);
 				return;
 			}
 		}
@@ -328,7 +352,7 @@ void TalkToBlackSmith(Player &player, Towner &blackSmith)
 				Quests[Q_ANVIL]._qactive = QUEST_ACTIVE;
 			}
 			NetSendCmdQuest(true, Quests[Q_ANVIL]);
-			InitQTextMsg(TEXT_ANVIL5);
+			Speak(TEXT_ANVIL5);
 			return;
 		}
 
@@ -336,13 +360,13 @@ void TalkToBlackSmith(Player &player, Towner &blackSmith)
 			Quests[Q_ANVIL]._qactive = QUEST_DONE;
 			NetSendCmdQuest(true, Quests[Q_ANVIL]);
 			SpawnUnique(UITEM_GRISWOLD, blackSmith.position + Direction::SouthWest, Quests[Q_ANVIL]._qlevel);
-			InitQTextMsg(TEXT_ANVIL7);
+			Speak(TEXT_ANVIL7);
 			return;
 		}
 	}
 
 	TownerTalk(TEXT_GRISWOLD1);
-	StartStore(TalkID::Smith);
+	OpenStore(TalkID::Smith);
 }
 
 void TalkToWitch(Player &player, Towner & /*witch*/)
@@ -353,7 +377,7 @@ void TalkToWitch(Player &player, Towner & /*witch*/)
 			Quests[Q_MUSHROOM]._qlog = true;
 			Quests[Q_MUSHROOM]._qvar1 = QS_TOMEGIVEN;
 			NetSendCmdQuest(true, Quests[Q_MUSHROOM]);
-			InitQTextMsg(TEXT_MUSH8);
+			Speak(TEXT_MUSH8);
 			return;
 		}
 		if (Quests[Q_MUSHROOM]._qactive == QUEST_ACTIVE) {
@@ -364,13 +388,13 @@ void TalkToWitch(Player &player, Towner & /*witch*/)
 					SetTownerQuestDialog(TOWN_WITCH, Q_MUSHROOM, TEXT_NONE);
 					Quests[Q_MUSHROOM]._qmsg = TEXT_MUSH10;
 					NetSendCmdQuest(true, Quests[Q_MUSHROOM]);
-					InitQTextMsg(TEXT_MUSH10);
+					Speak(TEXT_MUSH10);
 					return;
 				}
 				if (Quests[Q_MUSHROOM]._qmsg != TEXT_MUSH9) {
 					Quests[Q_MUSHROOM]._qmsg = TEXT_MUSH9;
 					NetSendCmdQuest(true, Quests[Q_MUSHROOM]);
-					InitQTextMsg(TEXT_MUSH9);
+					Speak(TEXT_MUSH9);
 					return;
 				}
 			}
@@ -379,13 +403,13 @@ void TalkToWitch(Player &player, Towner & /*witch*/)
 					Quests[Q_MUSHROOM]._qmsg = TEXT_MUSH11;
 					Quests[Q_MUSHROOM]._qvar2 = TEXT_MUSH11;
 					NetSendCmdQuest(true, Quests[Q_MUSHROOM]);
-					InitQTextMsg(TEXT_MUSH11);
+					Speak(TEXT_MUSH11);
 					return;
 				}
 				if (HasInventoryOrBeltItemWithId(player, IDI_SPECELIX)) {
 					Quests[Q_MUSHROOM]._qactive = QUEST_DONE;
 					NetSendCmdQuest(true, Quests[Q_MUSHROOM]);
-					InitQTextMsg(TEXT_MUSH12);
+					Speak(TEXT_MUSH12);
 					return;
 				}
 			}
@@ -393,7 +417,7 @@ void TalkToWitch(Player &player, Towner & /*witch*/)
 	}
 
 	TownerTalk(TEXT_ADRIA1);
-	StartStore(TalkID::Witch);
+	OpenStore(TalkID::Witch);
 }
 
 void TalkToBarmaid(Player &player, Towner & /*barmaid*/)
@@ -403,18 +427,18 @@ void TalkToBarmaid(Player &player, Towner & /*barmaid*/)
 		Quests[Q_GRAVE]._qlog = true;
 		Quests[Q_GRAVE]._qmsg = TEXT_GRAVE8;
 		NetSendCmdQuest(true, Quests[Q_GRAVE]);
-		InitQTextMsg(TEXT_GRAVE8);
+		Speak(TEXT_GRAVE8);
 		return;
 	}
 
 	TownerTalk(TEXT_GILLIAN1);
-	StartStore(TalkID::Barmaid);
+	OpenStore(TalkID::Barmaid);
 }
 
 void TalkToDrunk(Player & /*player*/, Towner & /*drunk*/)
 {
 	TownerTalk(TEXT_FARNHAM1);
-	StartStore(TalkID::Drunk);
+	OpenStore(TalkID::Drunk);
 }
 
 void TalkToHealer(Player &player, Towner &healer)
@@ -427,13 +451,13 @@ void TalkToHealer(Player &player, Towner &healer)
 			poisonWater._qactive = QUEST_ACTIVE;
 			poisonWater._qlog = true;
 			poisonWater._qmsg = TEXT_POISON3;
-			InitQTextMsg(TEXT_POISON3);
+			Speak(TEXT_POISON3);
 			NetSendCmdQuest(true, poisonWater);
 			return;
 		}
 		if (poisonWater._qactive == QUEST_DONE && poisonWater._qvar1 != 2) {
 			poisonWater._qvar1 = 2;
-			InitQTextMsg(TEXT_POISON5);
+			Speak(TEXT_POISON5);
 			SpawnUnique(UITEM_TRING, healer.position + Direction::SouthWest, poisonWater._qlevel);
 			NetSendCmdQuest(true, poisonWater);
 			return;
@@ -443,7 +467,7 @@ void TalkToHealer(Player &player, Towner &healer)
 	if (blackMushroom._qactive == QUEST_ACTIVE) {
 		if (blackMushroom._qvar1 >= QS_MUSHGIVEN && blackMushroom._qvar1 < QS_BRAINGIVEN && RemoveInventoryItemById(player, IDI_BRAIN)) {
 			SpawnQuestItem(IDI_SPECELIX, healer.position + Displacement { 0, 1 }, 0, SelectionRegion::None, true);
-			InitQTextMsg(TEXT_MUSH4);
+			Speak(TEXT_MUSH4);
 			blackMushroom._qvar1 = QS_BRAINGIVEN;
 			SetTownerQuestDialog(TOWN_HEALER, Q_MUSHROOM, TEXT_NONE);
 			NetSendCmdQuest(true, blackMushroom);
@@ -452,13 +476,13 @@ void TalkToHealer(Player &player, Towner &healer)
 	}
 
 	TownerTalk(TEXT_PEPIN1);
-	StartStore(TalkID::Healer);
+	OpenStore(TalkID::Healer);
 }
 
 void TalkToBoy(Player & /*player*/, Towner & /*boy*/)
 {
 	TownerTalk(TEXT_WIRT1);
-	StartStore(TalkID::Boy);
+	OpenStore(TalkID::Boy);
 }
 
 void TalkToStoryteller(Player &player, Towner & /*storyteller*/)
@@ -466,7 +490,7 @@ void TalkToStoryteller(Player &player, Towner & /*storyteller*/)
 	auto &betrayerQuest = Quests[Q_BETRAYER];
 	if (!UseMultiplayerQuests()) {
 		if (betrayerQuest._qactive == QUEST_INIT && RemoveInventoryItemById(player, IDI_LAZSTAFF)) {
-			InitQTextMsg(TEXT_VILE1);
+			Speak(TEXT_VILE1);
 			betrayerQuest._qlog = true;
 			betrayerQuest._qactive = QUEST_ACTIVE;
 			betrayerQuest._qvar1 = 2;
@@ -475,7 +499,7 @@ void TalkToStoryteller(Player &player, Towner & /*storyteller*/)
 		}
 	} else {
 		if (betrayerQuest._qactive == QUEST_ACTIVE && !betrayerQuest._qlog) {
-			InitQTextMsg(TEXT_VILE1);
+			Speak(TEXT_VILE1);
 			betrayerQuest._qlog = true;
 			NetSendCmdQuest(true, betrayerQuest);
 			return;
@@ -483,7 +507,7 @@ void TalkToStoryteller(Player &player, Towner & /*storyteller*/)
 	}
 	if (betrayerQuest._qactive == QUEST_DONE && betrayerQuest._qvar1 == 7) {
 		betrayerQuest._qvar1 = 8;
-		InitQTextMsg(TEXT_VILE3);
+		Speak(TEXT_VILE3);
 		auto &diabloQuest = Quests[Q_DIABLO];
 		diabloQuest._qlog = true;
 		if (gbIsMultiplayer) {
@@ -494,7 +518,7 @@ void TalkToStoryteller(Player &player, Towner & /*storyteller*/)
 	}
 
 	TownerTalk(TEXT_STORY1);
-	StartStore(TalkID::Storyteller);
+	OpenStore(TalkID::Storyteller);
 }
 
 void TalkToCow(Player &player, Towner &cow)
@@ -534,7 +558,7 @@ void TalkToFarmer(Player &player, Towner &farmer)
 	case QUEST_NOTAVAIL:
 	case QUEST_INIT:
 		if (HasInventoryItemWithId(player, IDI_RUNEBOMB)) {
-			InitQTextMsg(TEXT_FARMER2);
+			Speak(TEXT_FARMER2);
 			quest._qactive = QUEST_ACTIVE;
 			quest._qvar1 = 1;
 			quest._qmsg = TEXT_FARMER1;
@@ -552,11 +576,11 @@ void TalkToFarmer(Player &player, Towner &farmer)
 				qt = TEXT_FARMER7;
 			if (player._pLvlVisited[7])
 				qt = TEXT_FARMER9;
-			InitQTextMsg(qt);
+			Speak(qt);
 			break;
 		}
 
-		InitQTextMsg(TEXT_FARMER1);
+		Speak(TEXT_FARMER1);
 		quest._qactive = QUEST_ACTIVE;
 		quest._qvar1 = 1;
 		quest._qlog = true;
@@ -566,10 +590,10 @@ void TalkToFarmer(Player &player, Towner &farmer)
 			NetSendCmdQuest(true, quest);
 		break;
 	case QUEST_ACTIVE:
-		InitQTextMsg(HasInventoryItemWithId(player, IDI_RUNEBOMB) ? TEXT_FARMER2 : TEXT_FARMER3);
+		Speak(HasInventoryItemWithId(player, IDI_RUNEBOMB) ? TEXT_FARMER2 : TEXT_FARMER3);
 		break;
 	case QUEST_DONE:
-		InitQTextMsg(TEXT_FARMER4);
+		Speak(TEXT_FARMER4);
 		SpawnRewardItem(IDI_AURIC, farmer.position + Displacement { 1, 0 }, true);
 		quest._qactive = QUEST_HIVE_DONE;
 		if (gbIsMultiplayer)
@@ -578,7 +602,7 @@ void TalkToFarmer(Player &player, Towner &farmer)
 	case QUEST_HIVE_DONE:
 		break;
 	default:
-		InitQTextMsg(TEXT_FARMER4);
+		Speak(TEXT_FARMER4);
 		break;
 	}
 }
@@ -586,7 +610,7 @@ void TalkToFarmer(Player &player, Towner &farmer)
 void TalkToCowFarmer(Player &player, Towner &cowFarmer)
 {
 	if (RemoveInventoryItemById(player, IDI_GREYSUIT)) {
-		InitQTextMsg(TEXT_JERSEY7);
+		Speak(TEXT_JERSEY7);
 		return;
 	}
 
@@ -594,7 +618,7 @@ void TalkToCowFarmer(Player &player, Towner &cowFarmer)
 
 	if (RemoveInventoryItemById(player, IDI_BROWNSUIT)) {
 		SpawnUnique(UITEM_BOVINE, cowFarmer.position + Direction::SouthEast, quest._qlevel);
-		InitQTextMsg(TEXT_JERSEY8);
+		Speak(TEXT_JERSEY8);
 		quest._qactive = QUEST_DONE;
 		UpdateCowFarmerAnimAfterQuestComplete();
 		NetSendCmdQuest(true, quest);
@@ -602,7 +626,7 @@ void TalkToCowFarmer(Player &player, Towner &cowFarmer)
 	}
 
 	if (HasInventoryItemWithId(player, IDI_RUNEBOMB)) {
-		InitQTextMsg(TEXT_JERSEY5);
+		Speak(TEXT_JERSEY5);
 		quest._qactive = QUEST_ACTIVE;
 		quest._qvar1 = 1;
 		quest._qmsg = TEXT_JERSEY4;
@@ -614,33 +638,33 @@ void TalkToCowFarmer(Player &player, Towner &cowFarmer)
 	switch (quest._qactive) {
 	case QUEST_NOTAVAIL:
 	case QUEST_INIT:
-		InitQTextMsg(TEXT_JERSEY1);
+		Speak(TEXT_JERSEY1);
 		quest._qactive = QUEST_HIVE_TEASE1;
 		if (gbIsMultiplayer)
 			NetSendCmdQuest(true, quest);
 		break;
 	case QUEST_DONE:
-		InitQTextMsg(TEXT_JERSEY1);
+		Speak(TEXT_JERSEY1);
 		break;
 	case QUEST_HIVE_TEASE1:
-		InitQTextMsg(TEXT_JERSEY2);
+		Speak(TEXT_JERSEY2);
 		quest._qactive = QUEST_HIVE_TEASE2;
 		if (gbIsMultiplayer)
 			NetSendCmdQuest(true, quest);
 		break;
 	case QUEST_HIVE_TEASE2:
-		InitQTextMsg(TEXT_JERSEY3);
+		Speak(TEXT_JERSEY3);
 		quest._qactive = QUEST_HIVE_ACTIVE;
 		if (gbIsMultiplayer)
 			NetSendCmdQuest(true, quest);
 		break;
 	case QUEST_HIVE_ACTIVE:
 		if (!player._pLvlVisited[9] && player.getCharacterLevel() < 15) {
-			InitQTextMsg(PickRandomlyAmong({ TEXT_JERSEY9, TEXT_JERSEY10, TEXT_JERSEY11, TEXT_JERSEY12 }));
+			Speak(PickRandomlyAmong({ TEXT_JERSEY9, TEXT_JERSEY10, TEXT_JERSEY11, TEXT_JERSEY12 }));
 			break;
 		}
 
-		InitQTextMsg(TEXT_JERSEY4);
+		Speak(TEXT_JERSEY4);
 		quest._qactive = QUEST_ACTIVE;
 		quest._qvar1 = 1;
 		quest._qmsg = TEXT_JERSEY4;
@@ -650,7 +674,7 @@ void TalkToCowFarmer(Player &player, Towner &cowFarmer)
 			NetSendCmdQuest(true, quest);
 		break;
 	default:
-		InitQTextMsg(TEXT_JERSEY5);
+		Speak(TEXT_JERSEY5);
 		break;
 	}
 }
@@ -660,7 +684,7 @@ void TalkToGirl(Player &player, Towner &girl)
 	auto &quest = Quests[Q_GIRL];
 
 	if (quest._qactive != QUEST_DONE && RemoveInventoryItemById(player, IDI_THEODORE)) {
-		InitQTextMsg(TEXT_GIRL4);
+		Speak(TEXT_GIRL4);
 		CreateAmulet(girl.position, 13, false, false, true);
 		quest._qactive = QUEST_DONE;
 		UpdateGirlAnimAfterQuestComplete();
@@ -672,7 +696,7 @@ void TalkToGirl(Player &player, Towner &girl)
 	switch (quest._qactive) {
 	case QUEST_NOTAVAIL:
 	case QUEST_INIT:
-		InitQTextMsg(TEXT_GIRL2);
+		Speak(TEXT_GIRL2);
 		quest._qactive = QUEST_ACTIVE;
 		quest._qvar1 = 1;
 		quest._qlog = true;
@@ -681,7 +705,7 @@ void TalkToGirl(Player &player, Towner &girl)
 			NetSendCmdQuest(true, quest);
 		return;
 	case QUEST_ACTIVE:
-		InitQTextMsg(TEXT_GIRL3);
+		Speak(TEXT_GIRL3);
 		return;
 	default:
 		return;
@@ -1003,6 +1027,15 @@ void TalkToTowner(Player &player, int t)
 
 	SetTalkingTowner(static_cast<size_t>(t));
 	towner.talk(player, towner);
+}
+
+TownerTalkResult TalkToTownerFor(Player &player, Towner &towner)
+{
+	TownerTalkResult result;
+	TalkCapture = &result;
+	towner.talk(player, towner);
+	TalkCapture = nullptr;
+	return result;
 }
 
 void UpdateGirlAnimAfterQuestComplete()

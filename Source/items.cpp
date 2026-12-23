@@ -58,6 +58,7 @@
 #include "levels/tile_properties.hpp"
 #include "levels/town.h"
 #include "lighting.h"
+#include "localcoop.hpp"
 #include "minitext.h"
 #include "monster.h"
 #include "msg.h"
@@ -2940,12 +2941,15 @@ void CalcPlrInv(Player &player, bool loadgfx)
 	}
 	CalcPlrItemVals(player, loadgfx);
 
-	if (&player == MyPlayer) {
+	// Local co-op guests are this process's heroes too: their scrolls need the same refresh.
+	if (IsLocalPlayer(player)) {
 		// Now that stat gains from equipped items have been calculated, mark unusable scrolls etc
 		for (Item &item : InventoryAndBeltPlayerItemsRange { player }) {
 			item.updateRequiredStatsCacheForPlayer(player);
 		}
 		player.CalcScrolls();
+	}
+	if (&player == MyPlayer) {
 		if (IsStashOpen) {
 			// If stash is open, ensure the items are displayed correctly
 			Stash.RefreshItemStatFlags();

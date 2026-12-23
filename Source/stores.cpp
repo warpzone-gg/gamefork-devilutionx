@@ -31,6 +31,7 @@
 #include "panels/quest_log.hpp"
 #include "qol/stash.h"
 #include "qol/visual_store.h"
+#include "utils/is_of.hpp"
 #include "tables/townerdat.hpp"
 #include "towners.h"
 #include "utils/format.hpp"
@@ -2688,6 +2689,38 @@ void StoreNext()
 			CurrentTextLine = NextScrollPos;
 		}
 	}
+}
+
+void TakePlayerInventoryGold(Player &player, int cost)
+{
+	player._pGold -= std::min(cost, player._pGold);
+	cost = TakeGold(player, cost, true);
+	if (cost != 0)
+		TakeGold(player, cost, false);
+}
+
+void RefreshStoreAfterStockChange(TalkID list)
+{
+	RefreshVisualStoreAfterStockChange();
+	const bool prompt = IsAnyOf(ActiveStore, TalkID::Confirm, TalkID::NoMoney, TalkID::NoRoom);
+	const TalkID shown = prompt ? OldActiveStore : ActiveStore;
+	if (shown != list || !IsAnyOf(shown, TalkID::SmithBuy, TalkID::SmithPremiumBuy, TalkID::WitchBuy, TalkID::HealerBuy, TalkID::BoyBuy))
+		return;
+	if (shown == TalkID::BoyBuy) {
+		// Wirt's only item is gone.
+		StartStore(TalkID::Boy);
+		return;
+	}
+	// As ConfirmEnter returns to the list: same scroll position and line, clamped.
+	const int line = prompt ? OldTextLine : CurrentTextLine;
+	const int scroll = prompt ? OldScrollPos : ScrollPos;
+	StartStore(shown);
+	if (CurrentTextLine == BackButtonLine())
+		return;
+	CurrentTextLine = line;
+	ScrollPos = std::min(scroll, NumTextLines);
+	while (CurrentTextLine != -1 && !TextLine[CurrentTextLine].isSelectable())
+		CurrentTextLine--;
 }
 
 void TakePlrsMoney(int cost)

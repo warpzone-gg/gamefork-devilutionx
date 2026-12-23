@@ -4,6 +4,7 @@
  * Implementation of the in-game menu functions.
  */
 #include "gamemenu.h"
+#include "localcoop.hpp"
 
 #include <algorithm>
 
@@ -28,6 +29,8 @@
 #include "pfile.h"
 #include "qol/floatingnumbers.h"
 #include "utils/language.h"
+#include "warpmenu.hpp"
+#include "warpzone/wzbase.hpp"
 
 #ifndef USE_SDL1
 #include "controls/touch/renderers.h"
@@ -47,6 +50,7 @@ void GamemenuMusicVolume(bool bActivate);
 void GamemenuSoundVolume(bool bActivate);
 void GamemenuBrightness(bool bActivate);
 void GamemenuSpeed(bool bActivate);
+void GamemenuPlayers(bool bActivate);
 
 /** Contains the game menu items of the single player menu. */
 TMenuItem sgSingleMenu[] = {
@@ -65,6 +69,17 @@ TMenuItem sgMultiMenu[] = {
 	// clang-format off
 	// dwFlags,      pszStr,                  fnMenu
 	{ GMENU_ENABLED, N_("Options"),           &GamemenuOptions    },
+	{ GMENU_ENABLED, N_("Exit to Main Menu"), &GamemenuNewGame    },
+	{ GMENU_ENABLED, N_("Quit Game"),         &gamemenu_quit_game },
+	{ GMENU_ENABLED, nullptr,                 nullptr             },
+	// clang-format on
+};
+/** Local co-op with Warpzone accounts: the players page (seats, accounts) too. */
+TMenuItem sgLocalCoopMenu[] = {
+	// clang-format off
+	// dwFlags,      pszStr,                  fnMenu
+	{ GMENU_ENABLED, N_("Options"),           &GamemenuOptions    },
+	{ GMENU_ENABLED, N_("Players"),           &GamemenuPlayers    },
 	{ GMENU_ENABLED, N_("Exit to Main Menu"), &GamemenuNewGame    },
 	{ GMENU_ENABLED, N_("Quit Game"),         &gamemenu_quit_game },
 	{ GMENU_ENABLED, nullptr,                 nullptr             },
@@ -101,6 +116,15 @@ void GamemenuUpdateSingle()
 	sgSingleMenu[0].setEnabled(enable);
 }
 
+// Quitting has already offered the heroes' uploads before it exits the game.
+bool LeaveAlreadyOffered = false;
+
+void GamemenuPlayers(bool /*bActivate*/)
+{
+	gamemenu_off();
+	OpenWarpPlayersPage();
+}
+
 void GamemenuPrevious(bool /*bActivate*/)
 {
 	gamemenu_on();
@@ -108,6 +132,10 @@ void GamemenuPrevious(bool /*bActivate*/)
 
 void GamemenuNewGame(bool /*bActivate*/)
 {
+	if (!LeaveAlreadyOffered && BeginLeaveGame(/*quit=*/false)) {
+		gamemenu_off();
+		return;
+	}
 	for (Player &player : Players) {
 		player._pmode = PM_QUIT;
 		player._pInvincible = true;
@@ -284,7 +312,14 @@ void gamemenu_exit_game(bool bActivate)
 
 void gamemenu_quit_game(bool bActivate)
 {
+	// Heroes are offered for upload to their players' accounts first.
+	if (BeginLeaveGame(/*quit=*/true)) {
+		gamemenu_off();
+		return;
+	}
+	LeaveAlreadyOffered = true;
 	GamemenuNewGame(bActivate);
+	LeaveAlreadyOffered = false;
 #ifndef NOEXIT
 	gbRunGameResult = false;
 #else
@@ -366,6 +401,8 @@ void gamemenu_on()
 	isGameMenuOpen = true;
 	if (!gbIsMultiplayer) {
 		gmenu_set_items(sgSingleMenu, GamemenuUpdateSingle);
+	} else if (IsLocalCoopAvailable() && wz::Linked()) {
+		gmenu_set_items(sgLocalCoopMenu, nullptr);
 	} else {
 		gmenu_set_items(sgMultiMenu, nullptr);
 	}

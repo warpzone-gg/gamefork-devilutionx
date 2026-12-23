@@ -409,6 +409,7 @@ void Joystick::Remove(SDL_JoystickID instanceId)
 	Log("Removing joystick (instance id: {})", instanceId);
 	for (std::size_t i = 0; i < joysticks_.size(); ++i) {
 		const Joystick &joystick = joysticks_[i];
+		// A disconnected device still owns the reference acquired by Add().
 		if (joystick.instance_id_ != instanceId)
 			continue;
 #ifdef USE_SDL3

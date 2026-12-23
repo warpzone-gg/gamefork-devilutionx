@@ -160,6 +160,11 @@ std::span<Item> GetVisualStoreItems();
 int GetVisualStorePageCount();
 
 /**
+ * @brief Another local player changed a vendor's stock: lay the open store out again.
+ */
+void RefreshVisualStoreAfterStockChange();
+
+/**
  * @brief Convert a grid slot position to screen coordinates.
  * @param slot The grid slot position.
  * @return The screen coordinates.

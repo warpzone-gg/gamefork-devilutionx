@@ -1,5 +1,7 @@
 #include "utils/ini.hpp"
 
+#include <algorithm>
+
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
@@ -98,5 +100,43 @@ key=value
 [newSection]
 newKey=hello
 )"));
+}
+
+// Per-account options: the machine ini and the account ini keep their own
+// sections (options.cpp splits them on save, merges them on load).
+TEST(IniTest, SplitsAndMergesSections)
+{
+	std::expected<Ini, std::string> machine = Ini::parse(ReplaceNewlines(R"([Graphics]
+Fullscreen=1
+
+[Game]
+Auto Pickup=1
+)"));
+	ASSERT_TRUE(machine.has_value());
+	std::expected<Ini, std::string> account = Ini::parse(ReplaceNewlines(R"([Game]
+Auto Pickup=0
+Friendly Fire=1
+)"));
+	ASSERT_TRUE(account.has_value());
+	std::vector<std::string> sections = machine->getSections();
+	std::sort(sections.begin(), sections.end());
+	EXPECT_EQ(sections, (std::vector<std::string> { "Game", "Graphics" }));
+
+	machine->markAsUnchanged();
+	machine->copySection(*account, "Game");
+	EXPECT_TRUE(machine->changed());
+	EXPECT_FALSE(machine->getBool("Game", "Auto Pickup", true));
+	EXPECT_TRUE(machine->getBool("Game", "Friendly Fire", false));
+	EXPECT_TRUE(machine->getBool("Graphics", "Fullscreen", false));
+
+	// A section the account does not have is gone (defaults), not the machine's.
+	machine->copySection(*account, "Keymapping");
+	EXPECT_TRUE(machine->getKeys("Keymapping").empty());
+
+	machine->removeSection("Game");
+	EXPECT_EQ(machine->serialize(), ReplaceNewlines(R"([Graphics]
+Fullscreen=1
+)"));
+	machine->removeSection("Missing");
 }
 } // namespace devilution

@@ -1,0 +1,95 @@
+# Warpzone descriptor for DevilutionX Couch Co-op (hosted releases on warpzone.gg).
+# .github/workflows/release.yml sends it with every release (wz publish).
+id = "diablo-splitscreen"
+name = "DevilutionX Couch Co-op"
+# The game whose files it plays (shown as "Engine for ... game files"; wz 0.3.83 or newer).
+plays = "Diablo (and Hellfire)"
+# Launcher art: steamgriddb.com/game/34237.
+steamgriddb = 34237
+tagline = "Up to four controllers and heroes on one shared screen"
+description = """
+DevilutionX, the open-source engine for Diablo, for up to four players on one screen. Press Start on another \
+controller to join with your own Warpzone account and a saved or new hero; every player has \
+their own inventory that opens without pausing anyone else. Heroes follow your account to your \
+other machines, the Warp button drops everyone straight back into the last game, and an \
+unplugged controller pauses the game until any controller takes its place.
+
+You need your own copy of Diablo (DIABDAT.MPQ, for example from GOG) or the shareware spawn.mpq. \
+With your own Hellfire files as well, the game asks at start whether to play Diablo or Hellfire, \
+and every player can pick the Monk. No game data is included. Not an official DevilutionX release and not affiliated with Blizzard; the source is on GitHub (warpzone-gg/gamefork-devilutionx)."""
+accent = "#a3201b"
+motif = "crypt"
+tier = 0
+local_players = 4
+status = "preview"
+requires = "Your own DIABDAT.MPQ (Diablo, e.g. from GOG) or the shareware spawn.mpq; Hellfire optional"
+
+[install]
+hosted = true
+prerelease = true
+unpack = "extract"
+assets = { linux = "diablo-splitscreen-*-linux-x86_64.tar.gz", deck = "diablo-splitscreen-*-linux-x86_64.tar.gz", windows = "diablo-splitscreen-*-windows-x64.zip", macos = "diablo-splitscreen-*-macos-universal.tar.gz", android = "diablo-splitscreen-*-android.apk" }
+
+[launch]
+exec = { linux = "diablo-splitscreen/diablo-splitscreen.sh", deck = "diablo-splitscreen/diablo-splitscreen.sh", windows = "diablo-splitscreen/devilutionx.exe", macos = "DevilutionX Couch Co-op.app/Contents/MacOS/devilutionx", android = "gg.warpzone.diablosplitscreen" }
+args = []
+
+# The game reads WARPZONE_DATA_DIABDAT and loads the MPQs from that folder in place.
+[[data]]
+id = "diabdat"
+label = "Diablo game data (DIABDAT.MPQ or shareware spawn.mpq)"
+description = "Diablo's DIABDAT.MPQ from your own copy (GOG installs it next to the game), or the shareware spawn.mpq."
+files = ["DIABDAT.MPQ", "spawn.mpq"]
+gog = ["Diablo"]
+buy = [{ label = "GOG.com", url = "https://www.gog.com/game/diablo" }]
+
+# Optional: the game reads WARPZONE_DATA_HELLFIRE as well. GOG's Diablo includes Hellfire and
+# keeps hellfire.mpq, hfmonk.mpq, hfmusic.mpq and hfvoice.mpq next to DIABDAT.MPQ, where the
+# entry above already finds them; this one covers a Hellfire copy found somewhere else.
+[[data]]
+id = "hellfire"
+label = "Hellfire expansion data (hellfire.mpq and its hf*.mpq files), optional"
+description = "Hellfire's hellfire.mpq, hfmonk.mpq, hfmusic.mpq and hfvoice.mpq from your own copy (GOG's Diablo includes them). Without them you play Diablo."
+files = ["hellfire.mpq"]
+gog = ["Diablo"]
+optional = true
+buy = [{ label = "GOG.com", url = "https://www.gog.com/game/diablo" }]
+
+[features]
+singleplayer = true
+bots = "n/a"
+local_players = 4
+local_modes = ["shared"]
+online_players = 4
+online_native = true
+archon = "n/a"
+view_toggle = false
+resilient = true
+offline = true
+input = ["keyboard", "mouse", "controller"]
+glyphs = true
+accounts_per_seat = true
+sync = ["settings", "progress", "saves"]
+coop_campaign = "stock"
+bot_training = "n/a"
+mods = false
+warp = true
+warp_online = false
+common_settings = true
+platforms_equal = false
+achievements = false
+friends = false
+ladder = "n/a"
+leaderboards = "n/a"
+spectators = false
+replays = false
+replay_resume = "n/a"
+translations = ["en", "de", "fr", "es", "zh-Hans", "ru", "pt-BR"]
+unsupported_reason = { replays = "Diablo is not deterministic enough to replay.", spectators = "No way to watch a running game yet.", view_toggle = "One shared screen for everyone; an own view per player is planned.", mods = "Mods from the Warpzone archive are planned.", platforms_equal = "Android plays with DevilutionX's touch controls (a virtual pad) or controllers, not yet with menus made for touch; handhelds are planned.", achievements = "Achievements are planned.", friends = "Friends are planned, with online play through Warpzone." }
+# Not worth it (matrix review, 2026-11-09): bots and bot training (Diablo has no
+# companions), more than 4 players (4 is the design), split screen (shared is enough), archon
+# (one hero per player), an adapted campaign (the stock one is the game), replays and resuming
+# from them (not deterministic).
+
+# No [provenance] table: it is optional on warpzone.gg. The source is
+# github.com/warpzone-gg/gamefork-devilutionx, forked from diasurgical/DevilutionX.

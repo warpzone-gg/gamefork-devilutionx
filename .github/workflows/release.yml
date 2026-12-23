@@ -1,0 +1,129 @@
+# Release: a tag v<version> (the newest "## <version>" section of CHANGELOG.md) builds every
+# platform, creates the GitHub release and publishes the same version on warpzone.gg
+# (wz publish, repository secret WARPZONE_PUBLISH_TOKEN). libwarpzone and wz come from the
+# Warpzone platform's releases at the version pinned in Packaging/warpzone/build-release.sh.
+# Run by hand (workflow_dispatch) it only builds.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  NAME: diablo-splitscreen
+  WARPZONE_RELEASES: https://github.com/warpzone-gg/warpzone/releases/download
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          v=$(sed -n 's/^## \([0-9][0-9.]*\)$/\1/p' CHANGELOG.md | head -n1)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "${GITHUB_REF_NAME#v}" != "$v" ]; then
+            echo "tag $GITHUB_REF_NAME does not match the newest CHANGELOG.md section $v" >&2; exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: version
+    # Ubuntu 22.04 (glibc 2.35): the AppImage runs on current distributions and the Steam Deck.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkg-config smpq gettext libsdl2-dev libsdl2-image-dev libpng-dev libbz2-dev file
+      - run: Packaging/warpzone/build-release.sh linux "${{ needs.version.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: "build/dist/*-linux-x86_64.tar.gz" }
+
+  windows:
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build smpq gettext
+      - run: Packaging/warpzone/build-release.sh windows "${{ needs.version.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: "build/dist/*-windows-x64.zip" }
+
+  macos:
+    needs: version
+    runs-on: macos-15-intel  # builds arm64 and x86_64 into one app
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install ninja gettext
+      - run: Packaging/warpzone/build-release.sh macos "${{ needs.version.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: "build/dist/*-macos-universal.tar.gz" }
+
+  android:
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build smpq gettext
+      - name: Signing key
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          [ -n "$ANDROID_KEYSTORE_BASE64" ] || { echo "secret ANDROID_KEYSTORE_BASE64 is missing" >&2; exit 1; }
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "ANDROID_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+      - run: Packaging/warpzone/build-release.sh android "${{ needs.version.outputs.version }}"
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: "build/dist/*-android.apk" }
+
+  release:
+    needs: [version, linux, windows, macos, android]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      V: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts }
+      - name: Assets and notes
+        run: |
+          mkdir -p out
+          find artifacts -type f -name "$NAME-$V-*" -exec mv {} out/ \;
+          for a in linux-x86_64.tar.gz windows-x64.zip macos-universal.tar.gz android.apk; do
+            [ -f "out/$NAME-$V-$a" ] || { echo "missing $NAME-$V-$a" >&2; exit 1; }
+          done
+          (cd out && sha256sum "$NAME"-* > SHA256SUMS && cat SHA256SUMS)
+          sed -n "/^## $V\$/,/^## /p" CHANGELOG.md | sed '1d;/^## /d' > notes.md
+          [ -s notes.md ]
+      - name: wz
+        run: |
+          W=$(sed -n 's/^WZ_VER=//p' Packaging/warpzone/build-release.sh)
+          curl -fsSLo wz "$WARPZONE_RELEASES/v$W/wz-$W-x86_64-unknown-linux-musl"
+          curl -fsSLo wz-SHA256SUMS "$WARPZONE_RELEASES/v$W/SHA256SUMS"
+          grep " wz-$W-x86_64-unknown-linux-musl\$" wz-SHA256SUMS | sed "s/wz-$W-x86_64-unknown-linux-musl/wz/" | sha256sum -c
+          chmod +x wz
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --prerelease --title "DevilutionX Couch Co-op $V" --notes-file notes.md
+          gh release upload "v$V" out/* --clobber
+      - name: Publish on warpzone.gg
+        env:
+          WARPZONE_SERVER: https://warpzone.gg
+          WARPZONE_PUBLISH_TOKEN: ${{ secrets.WARPZONE_PUBLISH_TOKEN }}
+        run: |
+          [ -n "$WARPZONE_PUBLISH_TOKEN" ] || { echo "secret WARPZONE_PUBLISH_TOKEN is missing" >&2; exit 1; }
+          ./wz publish "$NAME" "$V" --prerelease --notes notes.md \
+            --descriptor "Packaging/warpzone/$NAME.toml" out/"$NAME-$V"-*
+          curl -fsS "$WARPZONE_SERVER/api/v1/games/$NAME/releases/$V" | head -c 600; echo

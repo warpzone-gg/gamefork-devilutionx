@@ -150,10 +150,25 @@ std::string GetIniPath()
 	return path;
 }
 
-void LoadIni()
+// Options of the player rather than of the machine: with a per-account
+// folder (paths::AccountPath(), Warpzone) they live in its diablo.ini, the
+// rest (display, audio, controller, network, language, mods) stays in the
+// machine's diablo.ini.
+constexpr std::string_view AccountSections[] = { "Diablo", "Hellfire", "Game", "NetMsg", "Keymapping", "Padmapping" };
+
+bool IsAccountSection(std::string_view section)
+{
+	return std::find(std::begin(AccountSections), std::end(AccountSections), section) != std::end(AccountSections);
+}
+
+std::string GetAccountIniPath()
+{
+	return paths::AccountPath() + std::string("diablo.ini");
+}
+
+Ini ReadIniFile(const std::string &path)
 {
 	std::vector<char> buffer;
-	auto path = GetIniPath();
 	FILE *file = OpenFile(path.c_str(), "rb");
 	if (file != nullptr) {
 		uintmax_t size;
@@ -170,27 +185,63 @@ void LoadIni()
 	}
 	std::expected<Ini, std::string> result = Ini::parse(std::string_view(buffer.data(), buffer.size()));
 	if (!result.has_value()) app_fatal(result.error());
-	ini.emplace(std::move(result).value());
+	return std::move(result).value();
+}
+
+// Replaces the account sections with those of the account's own file (none
+// there yet: the defaults, nothing of another account).
+void MergeAccountIni()
+{
+	if (paths::AccountPath().empty()) return;
+	const Ini account = ReadIniFile(GetAccountIniPath());
+	for (const std::string_view section : AccountSections)
+		ini->copySection(account, section);
+}
+
+void LoadIni()
+{
+	ini.emplace(ReadIniFile(GetIniPath()));
+	MergeAccountIni();
+	ini->markAsUnchanged();
+}
+
+bool WriteIniFile(const std::string &dir, const std::string &iniPath, const Ini &data)
+{
+	if (!dir.empty()) {
+		RecursivelyCreateDir(dir.c_str());
+	}
+	LoggedFStream out;
+	if (!out.Open(iniPath.c_str(), "wb")) {
+		LogError("Failed to open ini file for writing at {}: {}", iniPath, std::strerror(errno));
+		return false;
+	}
+	const std::string newContents = data.serialize();
+	const bool written = out.Write(newContents.data(), newContents.size());
+	out.Close();
+	return written;
 }
 
 void SaveIni()
 {
 	if (!ini.has_value()) return;
 	if (!ini->changed()) return;
-	if (!paths::ConfigPath().empty()) {
-		RecursivelyCreateDir(paths::ConfigPath().c_str());
-	}
-	const std::string iniPath = GetIniPath();
-	LoggedFStream out;
-	if (!out.Open(iniPath.c_str(), "wb")) {
-		LogError("Failed to open ini file for writing at {}: {}", iniPath, std::strerror(errno));
+	if (paths::AccountPath().empty()) {
+		if (WriteIniFile(paths::ConfigPath(), GetIniPath(), *ini))
+			ini->markAsUnchanged();
 		return;
 	}
-	const std::string newContents = ini->serialize();
-	if (out.Write(newContents.data(), newContents.size())) {
-		ini->markAsUnchanged();
+	Ini machine = *ini;
+	Ini account = *ini;
+	for (const std::string_view section : AccountSections)
+		machine.removeSection(section);
+	for (const std::string &section : ini->getSections()) {
+		if (!IsAccountSection(section))
+			account.removeSection(section);
 	}
-	out.Close();
+	const bool machineWritten = WriteIniFile(paths::ConfigPath(), GetIniPath(), machine);
+	const bool accountWritten = WriteIniFile(paths::AccountPath(), GetAccountIniPath(), account);
+	if (machineWritten && accountWritten)
+		ini->markAsUnchanged();
 }
 
 #if SDL_VERSION_ATLEAST(2, 0, 0)
@@ -229,6 +280,44 @@ bool HardwareCursorSupported()
 }
 #endif
 
+namespace {
+
+void LoadQuickMessages()
+{
+	Options &options = GetOptions();
+	for (size_t i = 0; i < QuickMessages.size(); i++) {
+		const std::span<const Ini::Value> values = ini->get("NetMsg", QuickMessages[i].key);
+		std::vector<std::string> &result = options.Chat.szHotKeyMsgs[i];
+		result.clear();
+		result.reserve(values.size());
+		for (const Ini::Value &value : values) {
+			result.emplace_back(value.value);
+		}
+	}
+}
+
+} // namespace
+
+void SwitchAccountOptions(const std::string &accountPath)
+{
+	if (!ini.has_value() || paths::AccountPath() == accountPath)
+		return;
+	// The old account keeps what it had, then everything of the new one.
+	SaveOptions();
+	paths::SetAccountPath(accountPath);
+	MergeAccountIni();
+	ini->markAsUnchanged();
+	Options &options = GetOptions();
+	for (OptionCategoryBase *pCategory : options.GetCategories()) {
+		if (!IsAccountSection(pCategory->GetKey()))
+			continue;
+		for (OptionEntryBase *pEntry : pCategory->GetEntries())
+			pEntry->LoadFromIni(pCategory->GetKey());
+	}
+	ini->getUtf8Buf("Hellfire", "SItem", options.Hellfire.szItem, sizeof(options.Hellfire.szItem));
+	LoadQuickMessages();
+}
+
 void LoadOptions()
 {
 	LoadIni();
@@ -245,15 +334,7 @@ void LoadOptions()
 	ini->getUtf8Buf("Network", "Previous Game ID", options.Network.szPreviousZTGame, sizeof(options.Network.szPreviousZTGame));
 	ini->getUtf8Buf("Network", "Previous Host", options.Network.szPreviousHost, sizeof(options.Network.szPreviousHost));
 
-	for (size_t i = 0; i < QuickMessages.size(); i++) {
-		const std::span<const Ini::Value> values = ini->get("NetMsg", QuickMessages[i].key);
-		std::vector<std::string> &result = options.Chat.szHotKeyMsgs[i];
-		result.clear();
-		result.reserve(values.size());
-		for (const Ini::Value &value : values) {
-			result.emplace_back(value.value);
-		}
-	}
+	LoadQuickMessages();
 
 	ini->getUtf8Buf("Controller", "Mapping", options.Controller.szMapping, sizeof(options.Controller.szMapping));
 	options.Controller.fDeadzone = ini->getFloat("Controller", "deadzone", 0.07F);
@@ -308,6 +389,7 @@ void OptionEntryBase::SetValueChangedCallback(tl::function_ref<void()> callback)
 }
 void OptionEntryBase::NotifyValueChanged()
 {
+	if (SuppressChangeHandlers) return;
 	if (callback_.has_value()) (*callback_)();
 }
 

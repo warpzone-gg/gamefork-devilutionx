@@ -25,6 +25,8 @@
 #include "pfile.h"
 #include "storm/storm_net.hpp"
 #include "utils/language.h"
+#include "warpmenu.hpp"
+#include "whatsnew/whatsnew.hpp"
 
 namespace devilution {
 
@@ -128,6 +130,11 @@ bool mainmenu_select_hero_dialog(GameData *gameData)
 		    &gameData->nDifficulty);
 
 		gbLoadGame = (dlgresult == SELHERO_CONTINUE);
+	} else if (std::optional<uint32_t> warpHero = IsWarpQuickStartActive() ? WarpHeroSlot() : std::nullopt; warpHero) {
+		// Warp mode: pad 1's hero of the last game, without the hero menu.
+		pSaveNumberFromOptions = gbIsHellfire ? &GetOptions().Hellfire.lastMultiplayerHero : &GetOptions().Diablo.lastMultiplayerHero;
+		gSaveNumber = *warpHero;
+		dlgresult = SELHERO_NEW_DUNGEON;
 	} else {
 		pSaveNumberFromOptions = gbIsHellfire ? &GetOptions().Hellfire.lastMultiplayerHero : &GetOptions().Diablo.lastMultiplayerHero;
 		gSaveNumber = **pSaveNumberFromOptions;
@@ -162,8 +169,19 @@ void mainmenu_loop()
 
 	RefreshMusic();
 	done = false;
+	// First start of a new version: its changelog, before the menus or warp mode.
+	if (!demo::IsRunning())
+		ShowWhatsNewOnce();
 
 	do {
+		// Warp mode: straight into an offline co-op game with the last heroes.
+		if (!demo::IsRunning() && TakeWarpQuickStart()) {
+			const bool keepGoing = InitMultiPlayerMenu();
+			EndWarpQuickStart();
+			if (!keepGoing)
+				done = true;
+			continue;
+		}
 		_mainmenu_selections menu = MAINMENU_NONE;
 		if (demo::IsRunning())
 			menu = MAINMENU_SINGLE_PLAYER;

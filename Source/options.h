@@ -170,6 +170,10 @@ protected:
 	const char *description;
 	void NotifyValueChanged();
 
+public:
+	/** @brief While set, changing a value runs no change handler (settings applied before the window exists). */
+	static inline bool SuppressChangeHandlers = false;
+
 private:
 	std::optional<tl::function_ref<void()>> callback_;
 };
@@ -942,6 +946,12 @@ void SaveOptions();
 /**
  * @brief Load game configurations from ini file
  */
+/**
+ * @brief Seat 1 changed its account: saves the account options (gameplay,
+ * bindings, chat, last heroes) to the old account folder and loads those of
+ * the new one (paths::AccountPath() becomes accountPath).
+ */
+void SwitchAccountOptions(const std::string &accountPath);
 void LoadOptions();
 
 } // namespace devilution

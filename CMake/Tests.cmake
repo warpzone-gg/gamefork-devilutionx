@@ -63,11 +63,12 @@ set(tests
   spell_ui_test
   char_panel_test
   game_menu_test
+  warpzone_test
   lua_game_api_test
 )
 # Virtual hotplug tests exercise SDL2's real device handles, not mocked input.
 if(NOT USE_SDL1 AND NOT USE_SDL3 AND SDL2_VERSION VERSION_GREATER_EQUAL "2.0.14")
-  list(APPEND tests controller_hotplug_test)
+  list(APPEND tests controller_hotplug_test controller_device_polling_test localcoop_test)
 endif()
 
 set(standalone_tests
@@ -90,6 +91,7 @@ set(standalone_tests
   static_vector_test
   str_cat_test
   utf8_test
+  whatsnew_test
 )
 if(NOT USE_SDL1)
   list(APPEND standalone_tests text_render_integration_test)
@@ -222,6 +224,7 @@ target_link_dependencies(dun_render_benchmark
 target_link_dependencies(file_util_test PRIVATE libdevilutionx_file_util app_fatal_for_testing)
 target_link_dependencies(format_int_test PRIVATE libdevilutionx_format_int language_for_testing)
 target_link_dependencies(ini_test PRIVATE libdevilutionx_ini app_fatal_for_testing)
+target_link_dependencies(whatsnew_test PRIVATE libdevilutionx_whatsnew)
 target_link_dependencies(mod_identity_test PRIVATE libdevilutionx_mod_identity app_fatal_for_testing)
 target_include_directories(mod_identity_test PRIVATE "${PROJECT_SOURCE_DIR}/3rdParty/PicoSHA2")
 target_link_dependencies(light_render_benchmark PRIVATE libdevilutionx_light_render DevilutionX::SDL libdevilutionx_surface libdevilutionx_paths app_fatal_for_testing)

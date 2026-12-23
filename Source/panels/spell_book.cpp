@@ -62,10 +62,10 @@ SpellID GetSpellFromSpellPage(size_t page, size_t entry)
 constexpr Size SpellBookDescription { 250, 43 };
 constexpr int SpellBookDescriptionPaddingHorizontal = 2;
 
-void PrintSBookStr(const Surface &out, Point position, std::string_view text, UiFlags flags = UiFlags::None)
+void PrintSBookStr(const Surface &out, Point panel, Point position, std::string_view text, UiFlags flags = UiFlags::None)
 {
 	DrawString(out, text,
-	    Rectangle(GetPanelPosition(UiPanels::Spell, position + Displacement { SPLICONLENGTH, 0 }),
+	    Rectangle(panel + Displacement { position.x + SPLICONLENGTH, position.y },
 	        SpellBookDescription)
 	        .inset({ SpellBookDescriptionPaddingHorizontal, 0 }),
 	    { .flags = UiFlags::ColorWhite | flags });
@@ -132,18 +132,50 @@ void FreeSpellBook()
 	spellBookBackground = std::nullopt;
 }
 
-void DrawSpellBook(const Surface &out)
+size_t SpellBookTabCount()
+{
+	return gbIsHellfire ? 5 : 4;
+}
+
+SpellID SpellBookEntry(const Player &player, size_t tab, size_t entry)
+{
+	if (tab >= SpellBookPages || entry >= SpellBookPageEntries)
+		return SpellID::Invalid;
+	if (tab == 0 && entry == 0)
+		return GetPlayerStartingLoadoutForClass(player._pClass).skill;
+	return SpellPages[tab][entry];
+}
+
+SpellType SpellBookEntryType(const Player &player, SpellID spell)
+{
+	const uint64_t mask = GetSpellBitmask(spell);
+	if ((player._pAblSpells & mask) != 0)
+		return SpellType::Skill;
+	if ((player._pISpells & mask) != 0)
+		return SpellType::Charges;
+	if ((player._pMemSpells & mask) != 0)
+		return SpellType::Spell;
+	return SpellType::Invalid;
+}
+
+Point SpellBookIconPosition(size_t entry)
+{
+	// Bottom-left corner of the entry's small icon, as DrawSpellBook places it.
+	return { 11, 12 + static_cast<int>(entry + 1) * SpellBookDescription.height };
+}
+
+void DrawSpellBookPanel(const Surface &out, Point panel, size_t tab, SpellID readied, SpellType readiedType)
 {
 	constexpr int SpellBookButtonX = 7;
 	constexpr int SpellBookButtonY = 348;
-	ClxDraw(out, GetPanelPosition(UiPanels::Spell, { 0, 351 }), (*spellBookBackground)[0]);
-	const int buttonX = gbIsHellfire && SpellbookTab < 5
-	    ? SpellBookButtonWidthHellfire * SpellbookTab
-	    : (SpellBookButtonWidthDiablo * SpellbookTab)
+	ClxDraw(out, panel + Displacement { 0, 351 }, (*spellBookBackground)[0]);
+	const int buttonX = gbIsHellfire && tab < 5
+	    ? SpellBookButtonWidthHellfire * static_cast<int>(tab)
+	    : (SpellBookButtonWidthDiablo * static_cast<int>(tab))
 	        // BUGFIX: rendering of page 3 and page 4 buttons are both off-by-one pixel (fixed).
-	        + (SpellbookTab == 2 || SpellbookTab == 3 ? 1 : 0);
+	        + (tab == 2 || tab == 3 ? 1 : 0);
 
-	ClxDraw(out, GetPanelPosition(UiPanels::Spell, { SpellBookButtonX + buttonX, SpellBookButtonY }), (*spellBookButtons)[SpellbookTab]);
+	ClxDraw(out, panel + Displacement { SpellBookButtonX + buttonX, SpellBookButtonY }, (*spellBookButtons)[tab]);
 	const Player &player = *InspectPlayer;
 	const uint64_t spl = player._pMemSpells | player._pISpells | player._pAblSpells;
 
@@ -152,41 +184,48 @@ void DrawSpellBook(const Surface &out)
 	int yp = 12;
 	const int textPaddingTop = 7;
 	for (size_t pageEntry = 0; pageEntry < SpellBookPageEntries; pageEntry++) {
-		const SpellID sn = GetSpellFromSpellPage(SpellbookTab, pageEntry);
+		const SpellID sn = GetSpellFromSpellPage(tab, pageEntry);
 		if (IsValidSpell(sn) && (spl & GetSpellBitmask(sn)) != 0) {
 			const SpellType st = GetSBookTrans(sn, true);
 			SetSpellTrans(st);
-			const Point spellCellPosition = GetPanelPosition(UiPanels::Spell, { 11, yp + SpellBookDescription.height });
+			const Point spellCellPosition = panel + Displacement { 11, yp + SpellBookDescription.height };
 			DrawSmallSpellIcon(out, spellCellPosition, sn);
-			if (sn == player._pRSpell && st == player._pRSplType && !IsInspectingPlayer()) {
+			if (sn == readied && st == readiedType) {
 				SetSpellTrans(SpellType::Skill);
 				DrawSmallSpellIconBorder(out, spellCellPosition);
 			}
 
 			const Point line0 { 0, yp + textPaddingTop };
 			const Point line1 { 0, yp + textPaddingTop + lineHeight };
-			PrintSBookStr(out, line0, pgettext("spell", GetSpellData(sn).sNameText));
+			PrintSBookStr(out, panel, line0, pgettext("spell", GetSpellData(sn).sNameText));
 			switch (GetSBookTrans(sn, false)) {
 			case SpellType::Skill:
-				PrintSBookStr(out, line1, _("Skill"));
+				PrintSBookStr(out, panel, line1, _("Skill"));
 				break;
 			case SpellType::Charges: {
 				const int charges = player.InvBody[INVLOC_HAND_LEFT]._iCharges;
-				PrintSBookStr(out, line1, FormatRuntime(ngettext("Staff ({:d} charge)", "Staff ({:d} charges)", charges), charges));
+				PrintSBookStr(out, panel, line1, FormatRuntime(ngettext("Staff ({:d} charge)", "Staff ({:d} charges)", charges), charges));
 			} break;
 			default: {
 				const int mana = GetManaAmount(player, sn).whole();
 				const int lvl = player.GetSpellLevel(sn);
-				PrintSBookStr(out, line0, FormatRuntime(pgettext(/* TRANSLATORS: UI constraints, keep short please.*/ "spellbook", "Level {:d}"), lvl), UiFlags::AlignRight);
+				PrintSBookStr(out, panel, line0, FormatRuntime(pgettext(/* TRANSLATORS: UI constraints, keep short please.*/ "spellbook", "Level {:d}"), lvl), UiFlags::AlignRight);
 				if (const StringOrView text = GetSpellPowerText(sn, lvl); !text.empty()) {
-					PrintSBookStr(out, line1, text, UiFlags::AlignRight);
+					PrintSBookStr(out, panel, line1, text, UiFlags::AlignRight);
 				}
-				PrintSBookStr(out, line1, FormatRuntime(pgettext(/* TRANSLATORS: UI constraints, keep short please.*/ "spellbook", "Mana: {:d}"), mana));
+				PrintSBookStr(out, panel, line1, FormatRuntime(pgettext(/* TRANSLATORS: UI constraints, keep short please.*/ "spellbook", "Mana: {:d}"), mana));
 			} break;
 			}
 		}
 		yp += SpellBookDescription.height;
 	}
+}
+
+void DrawSpellBook(const Surface &out)
+{
+	const Player &player = *InspectPlayer;
+	DrawSpellBookPanel(out, GetPanelPosition(UiPanels::Spell), static_cast<size_t>(SpellbookTab),
+	    IsInspectingPlayer() ? SpellID::Invalid : player._pRSpell, player._pRSplType);
 }
 
 void CheckSBook()

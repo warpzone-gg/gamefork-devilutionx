@@ -41,6 +41,7 @@
 #include "levels/town_data.h"
 #include "levels/trigs.h"
 #include "lighting.h"
+#include "localcoop.hpp"
 #include "missiles.h"
 #include "monster.h"
 #include "monsters/validation.hpp"
@@ -1536,10 +1537,12 @@ size_t OnRequestAutoGetItem(const TCmdGItem &message, Player &player)
 		if (GetItemRecord(dwSeed, wCI, wIndx)) {
 			if (FindGetItem(dwSeed, wIndx, wCI) != -1) {
 				NetSendCmdGItem2(false, CMD_AGETITEM, MyPlayerId, message.bPnum, message);
-				if (message.bPnum != MyPlayerId)
-					SyncGetItem(position, dwSeed, wIndx, wCI);
+				// A local co-op guest picks up on this machine; only a remote
+				// player's pickup is a mere removal from our world.
+				if (message.bPnum < Players.size() && IsLocalPlayer(Players[message.bPnum]))
+					AutoGetItem(Players[message.bPnum], &Items[message.bCursitem], message.bCursitem);
 				else
-					AutoGetItem(*MyPlayer, &Items[message.bCursitem], message.bCursitem);
+					SyncGetItem(position, dwSeed, wIndx, wCI);
 				SetItemRecord(dwSeed, wCI, wIndx);
 			} else if (!NetSendCmdReq2(CMD_REQUESTAGITEM, *MyPlayer, message.bPnum, message)) {
 				NetSendCmdExtra(message);
@@ -1936,6 +1939,10 @@ size_t OnResurrect(const TCmdParam1 &message, Player &caster)
 
 	if (&target == MyPlayer && target._pHitPoints <= 0) {
 		NetSendCmd(true, CMD_PLRALIVE);
+	} else if (IsLocalGuest(target) && target._pHitPoints <= 0) {
+		// A guest gets up as a remote client's hero would: it sends that itself.
+		const TCmd alive { CMD_PLRALIVE };
+		SendGuestCommand(static_cast<uint8_t>(playerIdx), reinterpret_cast<const std::byte *>(&alive), sizeof(alive));
 	}
 
 	return sizeof(message);

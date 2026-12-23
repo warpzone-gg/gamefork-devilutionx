@@ -2410,9 +2410,9 @@ void SaveHotkeys(SaveWriter &saveWriter, const Player &player)
 	file.WriteLE<uint8_t>(static_cast<uint8_t>(player._pRSplType));
 }
 
-void LoadHeroItems(Player &player)
+void LoadHeroItems(Player &player, uint32_t saveNum)
 {
-	LoadHelper file(OpenSaveArchive(gSaveNumber), "heroitems");
+	LoadHelper file(OpenSaveArchive(saveNum), "heroitems");
 	if (!file.IsValid())
 		return;
 

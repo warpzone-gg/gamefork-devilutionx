@@ -51,7 +51,7 @@
     <!-- Allow access to the network for multiplayer and demo download -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <application android:label="@string/app_name"
+    <application android:label="@string/wz_app_label"
         android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/banner"
         android:allowBackup="true"
@@ -67,7 +67,7 @@
          -->
 
         <activity android:name="org.diasurgical.devilutionx.DevilutionXSDLActivity"
-            android:label="@string/app_name"
+            android:label="@string/wz_app_label"
             android:windowSoftInputMode="adjustPan"
             android:alwaysRetainTaskState="true"
             android:launchMode="singleInstance"

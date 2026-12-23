@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.support.annotation.Nullable;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
 import android.support.annotation.RequiresApi;
 import android.support.v4.provider.DocumentFile;
 import android.text.SpannableString;
@@ -147,6 +148,11 @@ public class ImportActivity extends Activity {
 			intent.addCategory(Intent.CATEGORY_OPENABLE);
 			intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
 			intent.setType("*/*");
+			// Diablo Splitscreen: the Warpzone launcher on another device sends the game
+			// files to Download/Warpzone/diablo-splitscreen; start the picker there.
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+				intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(
+					"content://com.android.externalstorage.documents/document/primary%3ADownload%2FWarpzone%2Fdiablo-splitscreen"));
 			startActivityForResult(intent, IMPORT_REQUEST_CODE);
 		});
 		builder.setOnDismissListener(dialog -> {

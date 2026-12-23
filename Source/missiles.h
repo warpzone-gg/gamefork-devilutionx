@@ -16,6 +16,7 @@
 #include "player.h"
 #include "tables/misdat.h"
 #include "tables/spelldat.h"
+#include "utils/attributes.h"
 #include "utils/is_of.hpp"
 
 namespace devilution {

@@ -205,6 +205,14 @@ void RefreshVisualStoreLayout()
 
 } // namespace
 
+void RefreshVisualStoreAfterStockChange()
+{
+	if (!IsVisualStoreOpen)
+		return;
+	pcursstoreitem = -1;
+	RefreshVisualStoreLayout();
+}
+
 void InitVisualStore()
 {
 	if (HeadlessMode)

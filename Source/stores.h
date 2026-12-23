@@ -206,4 +206,16 @@ bool SmithWillBuy(const Item &item);
  */
 bool WitchWillBuy(const Item &item);
 
+/**
+ * @brief Takes gold from a player's inventory piles only (local co-op guests have no stash).
+ */
+void TakePlayerInventoryGold(Player &player, int cost);
+
+/**
+ * @brief Another local player bought from this list: reopens pad 1's text store
+ * on it if it is shown (a pending purchase prompt on it is dropped, nothing paid),
+ * and refreshes the visual store's layout.
+ */
+void RefreshStoreAfterStockChange(TalkID list);
+
 } // namespace devilution

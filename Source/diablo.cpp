@@ -57,6 +57,7 @@
 #include "engine/random.hpp"
 #include "engine/render/clx_render.hpp"
 #include "engine/sound.h"
+#include "fault_report.hpp"
 #include "game_mode.hpp"
 #include "gamemenu.h"
 #include "gmenu.h"
@@ -77,6 +78,9 @@
 #include "levels/trigs.h"
 #include "lighting.h"
 #include "loadsave.h"
+#include "localcoop.hpp"
+#include "warpmenu.hpp"
+#include "warpzone/wzbase.hpp"
 #include "lua/lua_event.hpp"
 #include "lua/lua_global.hpp"
 #include "menu.h"
@@ -120,6 +124,7 @@
 #include "utils/language.h"
 #include "utils/log.hpp"
 #include "utils/parse_int.hpp"
+#include "utils/log.hpp"
 #include "utils/paths.h"
 #include "utils/screen_reader.hpp"
 #include "utils/sdl_compat.h"
@@ -211,6 +216,7 @@ void StartGame(interface_mode uMsg)
 
 void FreeGame()
 {
+	ResetLocalGuests();
 	FreeMonsterHealthBar();
 	FreeXPBar();
 	FreeControlPan();
@@ -559,7 +565,10 @@ void PressKey(SDL_Keycode vkey, uint16_t modState)
 	if (vkey == SDLK_ESCAPE && MyPlayer->_pHitPoints > 0) {
 		if (!PressEscKey()) {
 			LastPlayerAction = PlayerActionType::None;
-			gamemenu_on();
+			if (wz::WarpMode() && IsLocalCoopAvailable())
+				OpenWarpMenu({});
+			else
+				gamemenu_on();
 		}
 		return;
 	}
@@ -754,6 +763,12 @@ void PrepareForFadeIn()
 
 void GameEventHandler(const SDL_Event &event, uint16_t modState)
 {
+	wz::TrackInputEvent(event);
+	if (HandleWarpMenuEvent(event))
+		return;
+	if (HandleLocalCoopEvent(event))
+		return;
+
 	[[maybe_unused]] const Options &options = GetOptions();
 	StaticVector<ControllerButtonEvent, 4> ctrlEvents = ToControllerButtonEvents(event);
 	for (const ControllerButtonEvent ctrlEvent : ctrlEvents) {
@@ -1103,7 +1118,12 @@ void DiabloParseFlags(int argc, char **argv)
 #endif
 	for (int i = 1; i < argc; i++) {
 		const std::string_view arg = argv[i];
-		if (arg == "-h" || arg == "--help") {
+		bool warpzoneValue = false;
+		if (wz::IsLaunchArgument(arg, &warpzoneValue)) {
+			// Read by wz::ReadLaunch: warp mode, players, hand-off.
+			if (warpzoneValue && i + 1 < argc)
+				i++;
+		} else if (arg == "-h" || arg == "--help") {
 			PrintHelpAndExit();
 		} else if (arg == "--version") {
 			printInConsole(PROJECT_NAME);
@@ -1287,6 +1307,13 @@ void DiabloInit()
 	if (!forceDiablo && !forceHellfire)
 		wasHellfireDiscovered = (HaveHellfire() && *GetOptions().GameMode.gameMode == StartUpGameMode::Ask);
 	bool enableHellfire = forceHellfire || wasHellfireDiscovered;
+	// Warp mode resumes the edition these players played last, without asking.
+	bool warpHellfire = false;
+	if (!forceDiablo && !forceHellfire && WarpDecidesEdition(&warpHellfire)) {
+		wasHellfireDiscovered = false;
+		enableHellfire = warpHellfire;
+		forceDiablo = !warpHellfire;
+	}
 	if (!forceDiablo && *GetOptions().GameMode.gameMode == StartUpGameMode::Hellfire) { // Migrate legacy options
 		GetOptions().GameMode.gameMode.SetValue(StartUpGameMode::Diablo);
 		enableHellfire = true;
@@ -1544,9 +1571,17 @@ void UpdateMonsterLights()
 
 void GameLogic()
 {
+	// The pause screen of resilient local play (and the warp menu): every
+	// player is on this machine, so the whole world can wait.
+	if (IsGamePausedByWarpzone() && IsLocalCoopAvailable()) {
+		RedrawViewport();
+		return;
+	}
 	if (!ProcessInput()) {
 		return;
 	}
+	UpdateLocalGuests();
+	ProcessGuestCommands();
 	if (gbProcessPlayers) {
 		gGameLogicStep = GameLogicStep::ProcessPlayers;
 		ProcessPlayers();
@@ -1899,6 +1934,19 @@ uint32_t GetGameId()
 		return GameIdGenericMod;
 	return gbIsSpawn ? GameIdDiabloSpawn : GameIdDiabloFull;
 }
+
+#ifdef BUILD_TESTING
+void TestGameEventHandler(const SDL_Event &event, uint16_t modState)
+{
+	GameEventHandler(event, modState);
+}
+
+void TestGameLogic()
+{
+	GameLogic();
+	ClearLastSentPlayerCmd();
+}
+#endif
 
 void InitKeymapActions()
 {
@@ -2584,8 +2632,12 @@ void InitPadmapActions()
 		LastPlayerAction = PlayerActionType::None;
 		PadHotspellMenuActive = false;
 		PadMenuNavigatorActive = false;
-		if (!inMenu)
-			gamemenu_on();
+		if (!inMenu) {
+			if (wz::WarpMode() && IsLocalCoopAvailable())
+				OpenWarpMenu({});
+			else
+				gamemenu_on();
+		}
 	};
 	options.Padmapper.AddAction(
 	    "ToggleGameMenu1",
@@ -2804,6 +2856,12 @@ bool StartGame(bool bNewGame, bool bSinglePlayer)
 		RunGameLoop(uMsg);
 		NetClose();
 		UnloadFonts();
+		// Seat 1 chose another account on the pause screen: its saves and options
+		// from here on, starting at the main menu (the game list would reuse the
+		// old account's hero). A warp game skipped the provider and hero menus, so
+		// it also goes back to the main menu instead of a half-set-up game list.
+		if (ApplyPrimaryAccountSwitch() || IsWarpQuickStartActive())
+			ReturnToMainMenu = true;
 
 		// If the player left the game into the main menu,
 		// initialize main menu resources.
@@ -2845,6 +2903,7 @@ int DiabloMain(int argc, char **argv)
 	SDL_SetLogPriorities(SDL_LOG_PRIORITY_DEBUG);
 #endif
 
+	wz::ReadLaunch(argc, argv);
 	DiabloParseFlags(argc, argv);
 	InitKeymapActions();
 	InitPadmapActions();
@@ -2853,14 +2912,31 @@ int DiabloMain(int argc, char **argv)
 	LoadCoreArchives();
 	was_archives_init = true;
 
+	// Save data per Warpzone account: seat 1's (the launch's first player, else
+	// the machine's current player) heroes, stash and own options live in its
+	// folder; display, audio and the other machine settings stay shared.
+	if (wz::Linked() && !demo::IsRunning()) {
+		const std::string account = wz::PrimarySeatAccount();
+		if (const std::string dir = wz::AccountSaveDir(account); !dir.empty()) {
+			wz::AdoptLegacySaves(account, paths::PrefPath(), paths::ConfigPath());
+			paths::SetAccountPath(dir);
+			LogInfo("Saves of account {}: {}", account, dir);
+		}
+	}
+
 	// Read settings including translation next. This will use the presence of fonts.mpq and look for assets in devilutionx.mpq
 	LoadOptions();
 	if (demo::IsRunning()) demo::OverrideOptions();
+	// Started by the Warpzone launcher: its display and volume settings are
+	// the ones for every game (DEVILUTIONX_OWN_SETTINGS=1 keeps the game's own).
+	if (!demo::IsRunning() && (std::getenv("WARPZONE_DATA_DIABDAT") != nullptr || wz::WarpMode() || !wz::LaunchPlayers().empty()))
+		wz::ApplyCommonSettings();
 
 	// Then look for a voice pack file based on the selected translation
 	LoadLanguageArchive();
 
 	ApplicationInit();
+	StartFaultSession();
 
 	// Ensure the core archives are up to date before loading any assets from them,
 	// e.g. `lua\inspect.lua` is loaded during `LuaInitialize()` and would otherwise
@@ -2887,14 +2963,25 @@ int DiabloMain(int argc, char **argv)
 	LoadShrineData();
 	LoadQuestData();
 
+	PrepareWarpStart();
+	if (wz::Linked() && !demo::IsRunning()) {
+		std::vector<std::string> accounts = wz::LaunchPlayers();
+		if (accounts.empty())
+			accounts.push_back(wz::PrimarySeatAccount());
+		wz::StartSessionSync(accounts);
+	}
+
 	DiabloInit();
 #ifdef __UWP__
 	onInitialized();
 #endif
 	if (!demo::IsRunning()) SaveOptions();
 
-	DiabloSplash();
+	if (!wz::WarpMode())
+		DiabloSplash();
 	mainmenu_loop();
+	// Uploads the players agreed to get a few seconds to finish.
+	wz::FinishBackground(5000);
 	DiabloDeinit();
 
 	return 0;
@@ -3280,6 +3367,8 @@ std::expected<void, std::string> LoadGameLevelDungeon(bool firstflag, lvl_entry 
 void LoadGameLevelSyncPlayerEntry(lvl_entry lvldir)
 {
 	for (Player &player : Players) {
+		if (IsLocalGuest(player))
+			continue; // placed beside MyPlayer once its position is known
 		if (player.plractive && player.isOnActiveLevel() && (!player._pLvlChanging || &player == MyPlayer)) {
 			if (player._pHitPoints > 0) {
 				if (lvldir != ENTRY_LOAD)
@@ -3497,6 +3586,7 @@ std::expected<void, std::string> LoadGameLevel(bool firstflag, lvl_entry lvldir)
 	const _music_id neededTrack = GetLevelMusic(leveltype);
 
 	ClearFloatingNumbers();
+	MoveLocalGuestsToMyLevel();
 	LoadGameLevelStopMusic(neededTrack);
 	LoadGameLevelResetCursor();
 	SetRndSeedForDungeonLevel();
@@ -3550,6 +3640,7 @@ std::expected<void, std::string> LoadGameLevel(bool firstflag, lvl_entry lvldir)
 
 	SyncPortals();
 	LoadGameLevelSyncPlayerEntry(lvldir);
+	PlaceLocalGuestsAfterLevelLoad(lvldir == ENTRY_LOAD);
 
 	IncProgress();
 	IncProgress();

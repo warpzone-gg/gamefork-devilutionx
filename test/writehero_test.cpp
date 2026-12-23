@@ -12,12 +12,14 @@
 #include "game_mode.hpp"
 #include "init.hpp"
 #include "loadsave.h"
+#include "menu.h"
 #include "pack.h"
 #include "pfile.h"
 #include "tables/playerdat.hpp"
 #include "utils/endian_swap.hpp"
 #include "utils/file_util.h"
 #include "utils/paths.h"
+#include "utils/utf8.hpp"
 
 namespace devilution {
 namespace {
@@ -419,6 +421,60 @@ TEST(Writehero, pfile_write_hero)
 	// To regenerate: run this test, let it fail, and update the hash below.
 	EXPECT_EQ(picosha2::bytes_to_hex_string(s.begin(), s.end()),
 	    "e206d9233785e12fa222fe1550489ec2de19eaba99d6b5fee173c91f55af494b");
+}
+
+TEST(Writehero, HeroItemsComeFromTheHerosOwnSave)
+{
+	LoadCoreArchives();
+	LoadGameArchives();
+
+	if (!HaveMainData()) {
+		GTEST_SKIP() << "MPQ assets (spawn.mpq or DIABDAT.MPQ) not found - skipping test";
+	}
+
+	paths::SetPrefPath(paths::BasePath());
+	gbVanilla = false;
+	gbIsHellfire = false;
+	gbIsSpawn = false;
+	gbIsMultiplayer = true;
+	gbIsHellfireSaveGame = false;
+	leveltype = DTYPE_TOWN;
+
+	Players.resize(1);
+	MyPlayerId = 0;
+	MyPlayer = &Players[MyPlayerId];
+
+	LoadSpellData();
+	LoadPlayerDataFiles();
+	LoadMonsterData();
+	LoadItemData();
+
+	// Hero 0 starts with potions in its belt.
+	_uiheroinfo first {};
+	first.saveNumber = 0;
+	first.heroclass = HeroClass::Warrior;
+	CopyUtf8(first.name, "First", sizeof(first.name));
+	ASSERT_TRUE(pfile_ui_save_create(&first));
+	ASSERT_FALSE(Players[0].SpdList[0].isEmpty());
+
+	// Hero 1 has used the potion in its first belt slot.
+	_uiheroinfo second {};
+	second.saveNumber = 1;
+	second.heroclass = HeroClass::Warrior;
+	CopyUtf8(second.name, "Second", sizeof(second.name));
+	ASSERT_TRUE(pfile_ui_save_create(&second));
+	gSaveNumber = 1;
+	Players[0].SpdList[0].clear();
+	pfile_write_hero();
+
+	// Loading hero 1 while hero 0 is the selected save must not take hero 0's items.
+	gSaveNumber = 0;
+	Player loaded;
+	pfile_read_player_from_save(1, loaded);
+	EXPECT_TRUE(loaded.SpdList[0].isEmpty());
+
+	RemoveFile((paths::BasePath() + "multi_0.sv").c_str());
+	RemoveFile((paths::BasePath() + "multi_1.sv").c_str());
 }
 
 } // namespace

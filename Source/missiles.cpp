@@ -64,6 +64,7 @@
 #include "levels/tile_properties.hpp"
 #include "levels/trigs.h"
 #include "lighting.h"
+#include "localcoop.hpp"
 #include "monster.h"
 #include "utils/is_of.hpp"
 #include "utils/str_cat.hpp"
@@ -321,7 +322,7 @@ bool MonsterMHit(const Player &player, Monster &monster, int mindam, int maxdam,
 	if (resist)
 		dam >>= 2;
 
-	if (&player == MyPlayer)
+	if (IsLocalPlayer(player))
 		ApplyMonsterDamage(damageType, monster, Fixed26_6::fromRaw(dam));
 
 	if (monster.hasNoLife()) {
@@ -1180,7 +1181,7 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, int mind, int maxd, 
 
 	if (resper > 0) {
 		damage -= damage * resper / 100;
-		if (&player == MyPlayer) {
+		if (IsLocalPlayer(player)) {
 			ApplyPlrDamage(damageType, player, damage, 0, deathReason);
 		}
 
@@ -1190,7 +1191,7 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, int mind, int maxd, 
 		return true;
 	}
 
-	if (&player == MyPlayer) {
+	if (IsLocalPlayer(player)) {
 		ApplyPlrDamage(damageType, player, damage, 0, deathReason);
 	}
 
@@ -2438,7 +2439,7 @@ void AddGolem(Missile &missile, AddMissileParameter &parameter)
 	if (!spawnPosition)
 		return;
 
-	if (&player != MyPlayer)
+	if (!IsLocalPlayer(player))
 		return;
 
 	const auto spellLevel = static_cast<uint8_t>(missile._mispllvl);
@@ -2485,6 +2486,8 @@ void AddHealOther(Missile &missile, AddMissileParameter & /*parameter*/)
 		NewCursor(CURSOR_HEALOTHER);
 		if (ControlMode != ControlTypes::KeyboardAndMouse)
 			TryIconCurs();
+	} else if (IsLocalGuest(player)) {
+		LocalGuestSpellReachesHero(player, SpellID::HealOther);
 	}
 }
 
@@ -2524,6 +2527,8 @@ void AddIdentify(Missile &missile, AddMissileParameter & /*parameter*/)
 				FocusOnInventory();
 		}
 		NewCursor(CURSOR_IDENTIFY);
+	} else if (IsLocalGuest(player)) {
+		LocalGuestItemSpell(player, SpellID::Identify);
 	}
 }
 
@@ -2613,6 +2618,8 @@ void AddItemRepair(Missile &missile, AddMissileParameter & /*parameter*/)
 				FocusOnInventory();
 		}
 		NewCursor(CURSOR_REPAIR);
+	} else if (IsLocalGuest(player)) {
+		LocalGuestItemSpell(player, SpellID::ItemRepair);
 	}
 }
 
@@ -2630,6 +2637,8 @@ void AddStaffRecharge(Missile &missile, AddMissileParameter & /*parameter*/)
 				FocusOnInventory();
 		}
 		NewCursor(CURSOR_RECHARGE);
+	} else if (IsLocalGuest(player)) {
+		LocalGuestItemSpell(player, SpellID::StaffRecharge);
 	}
 }
 
@@ -2742,6 +2751,8 @@ void AddResurrect(Missile &missile, AddMissileParameter & /*parameter*/)
 		NewCursor(CURSOR_RESURRECT);
 		if (ControlMode != ControlTypes::KeyboardAndMouse)
 			TryIconCurs();
+	} else if (IsLocalGuest(player)) {
+		LocalGuestSpellReachesHero(player, SpellID::Resurrect);
 	}
 	missile._miDelFlag = true;
 }

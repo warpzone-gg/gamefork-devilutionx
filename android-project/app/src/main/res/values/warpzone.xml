@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<!-- Diablo Splitscreen: on Android the label is the original game's name (Warpzone rule). -->
+	<string name="wz_app_label" translatable="false">Diablo</string>
+</resources>

@@ -136,34 +136,40 @@ void InitQuestText()
 	pTextBoxCels = LoadCel("data\\textbox", 591);
 }
 
-void InitQTextMsg(_speech_id m)
+SfxID SpeechSfx(_speech_id m, const Player &player)
 {
 	SfxID sfxnr = Speeches[m].sfxnr;
 	switch (sfxnr) {
 	case SfxID::Warrior1:
-		sfxnr = GetHeroSound(MyPlayer->_pClass, HeroSpeech::ChamberOfBoneLore);
+		sfxnr = GetHeroSound(player._pClass, HeroSpeech::ChamberOfBoneLore);
 		break;
 	case SfxID::Warrior10:
-		sfxnr = GetHeroSound(MyPlayer->_pClass, HeroSpeech::ValorLore);
+		sfxnr = GetHeroSound(player._pClass, HeroSpeech::ValorLore);
 		break;
 	case SfxID::Warrior11:
-		sfxnr = GetHeroSound(MyPlayer->_pClass, HeroSpeech::HallsOfTheBlindLore);
+		sfxnr = GetHeroSound(player._pClass, HeroSpeech::HallsOfTheBlindLore);
 		break;
 	case SfxID::Warrior12:
-		sfxnr = GetHeroSound(MyPlayer->_pClass, HeroSpeech::WarlordOfBloodLore);
+		sfxnr = GetHeroSound(player._pClass, HeroSpeech::WarlordOfBloodLore);
 		break;
 	case SfxID::Warrior54:
-		sfxnr = GetHeroSound(MyPlayer->_pClass, HeroSpeech::InSpirituSanctum);
+		sfxnr = GetHeroSound(player._pClass, HeroSpeech::InSpirituSanctum);
 		break;
 	case SfxID::Warrior55:
-		sfxnr = GetHeroSound(MyPlayer->_pClass, HeroSpeech::PraedictumOtium);
+		sfxnr = GetHeroSound(player._pClass, HeroSpeech::PraedictumOtium);
 		break;
 	case SfxID::Warrior56:
-		sfxnr = GetHeroSound(MyPlayer->_pClass, HeroSpeech::EfficioObitusUtInimicus);
+		sfxnr = GetHeroSound(player._pClass, HeroSpeech::EfficioObitusUtInimicus);
 		break;
 	default:
 		break;
 	}
+	return sfxnr;
+}
+
+void InitQTextMsg(_speech_id m)
+{
+	const SfxID sfxnr = SpeechSfx(m, *MyPlayer);
 	if (Speeches[m].scrlltxt) {
 		QuestLogIsOpen = false;
 		LoadText(_(Speeches[m].txtstr));

@@ -50,6 +50,7 @@
 #include "utils/language.h"
 #include "utils/log.hpp"
 #include "utils/str_cat.hpp"
+#include "warpmenu.hpp"
 
 namespace devilution {
 
@@ -568,16 +569,42 @@ bool InitMulti(GameData *gameData)
 
 	int playerId;
 
-	while (true) {
-		if (gbSelectProvider && !UiSelectProvider(gameData)) {
+	if (IsWarpQuickStartActive()) {
+		// Warp mode: an offline game for the players at this machine, created
+		// at once (the hero comes from the warp state).
+		const bool selected = SNetInitializeProvider(SELCONN_LOOPBACK, gameData);
+		EndWarpQuickStart();
+		if (!selected)
 			return false;
-		}
-
 		RegisterNetEventHandlers();
-		if (UiSelectGame(gameData, &playerId))
-			break;
-
+		// The same rule as the game menu: Nightmare from level 20, Hell from 30.
+		int difficulty = WarpNextDifficulty();
+		char heroName[PlayerNameLength];
+		HeroClass heroClass;
+		uint8_t heroLevel = 1;
+		pfile_read_hero_summary(gSaveNumber, heroName, heroClass, heroLevel);
+		if (difficulty >= DIFF_HELL && heroLevel < 30)
+			difficulty = DIFF_NIGHTMARE;
+		if (difficulty >= DIFF_NIGHTMARE && heroLevel < 20)
+			difficulty = DIFF_NORMAL;
+		gameData->nDifficulty = static_cast<_difficulty>(difficulty);
+		GameData gameInitInfo = *gameData;
+		SwapGameDataLE(gameInitInfo);
+		if (!SNetCreateGame(nullptr, "", reinterpret_cast<char *>(&gameInitInfo), sizeof(gameInitInfo), &playerId))
+			return false;
 		gbSelectProvider = true;
+	} else {
+		while (true) {
+			if (gbSelectProvider && !UiSelectProvider(gameData)) {
+				return false;
+			}
+
+			RegisterNetEventHandlers();
+			if (UiSelectGame(gameData, &playerId))
+				break;
+
+			gbSelectProvider = true;
+		}
 	}
 
 	if (static_cast<size_t>(playerId) >= Players.size()) {

@@ -307,7 +307,12 @@ void FreeCharPanel()
 
 void DrawChr(const Surface &out)
 {
-	const Point pos = GetPanelPosition(UiPanels::Character, { 0, 0 });
+	DrawChrPanel(out, GetPanelPosition(UiPanels::Character, { 0, 0 }));
+	DrawStatButtons(out);
+}
+
+void DrawChrPanel(const Surface &out, Point pos)
+{
 	RenderClxSprite(out, (*Panel)[0], pos);
 	for (auto &entry : panelEntries) {
 		if (entry.statDisplayFunc) {
@@ -319,7 +324,6 @@ void DrawChr(const Surface &out)
 			    { .flags = UiFlags::KerningFitSpacing | UiFlags::AlignCenter | UiFlags::VerticalCenter | tmp.style });
 		}
 	}
-	DrawStatButtons(out);
 }
 
 } // namespace devilution

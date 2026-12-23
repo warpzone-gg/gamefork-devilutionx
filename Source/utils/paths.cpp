@@ -40,6 +40,7 @@ std::optional<std::string> basePath;
 std::optional<std::string> prefPath;
 std::optional<std::string> configPath;
 std::optional<std::string> assetsPath;
+std::string accountPath;
 
 void AddTrailingSlash(std::string &path)
 {
@@ -178,6 +179,22 @@ const std::string &AssetsPath()
 #endif
 	}
 	return *assetsPath;
+}
+
+const std::string &AccountPath()
+{
+	return accountPath;
+}
+
+const std::string &SavePath()
+{
+	return accountPath.empty() ? PrefPath() : accountPath;
+}
+
+void SetAccountPath(const std::string &path)
+{
+	accountPath = path;
+	AddTrailingSlash(accountPath);
 }
 
 void SetBasePath(const std::string &path)
