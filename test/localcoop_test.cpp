@@ -283,6 +283,9 @@ public:
 		InitKeymapActions();
 		InitPadmapActions();
 		LoadOptions();
+		// Headless there is no video for a hardware cursor (SDL 2.30 crashes creating one).
+		if (RenderDir.empty())
+			GetOptions().Graphics.hardwareCursor.SetValue(false);
 		LuaInitialize();
 		gbIsSpawn = true;
 		gbIsHellfire = false;
